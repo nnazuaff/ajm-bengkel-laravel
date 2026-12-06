@@ -15,6 +15,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
@@ -24,6 +25,8 @@ class ServiceParts extends Component
 {
     #[Locked]
     public int $serviceOrderId = 0;
+
+    public bool $showForm = false;
 
     public string $search = '';
 
@@ -47,7 +50,7 @@ class ServiceParts extends Component
 
     private function actor(): User
     {
-        $actor = Auth::user();
+        $actor = User::query()->find(Auth::id());
         abort_unless($actor instanceof User, 403);
 
         return $actor;
@@ -55,11 +58,35 @@ class ServiceParts extends Component
 
     private function order(): ServiceOrder
     {
-        $this->authorize('viewAny', ServiceOrder::class);
+        Gate::forUser($this->actor())->authorize('viewAny', ServiceOrder::class);
         $order = ServiceOrder::query()->findOrFail($this->serviceOrderId);
-        $this->authorize('view', $order);
+        Gate::forUser($this->actor())->authorize('view', $order);
 
         return $order;
+    }
+
+    public function openForm(): void
+    {
+        $order = $this->order();
+        $this->authorize('create', [ServiceItem::class, $order]);
+        $this->resetValidation();
+        $this->showForm = true;
+        $this->dispatch('service-editor-state', serviceOrderId: $this->serviceOrderId, editor: 'parts', open: true);
+    }
+
+    public function closeForm(): void
+    {
+        $this->order();
+        $this->reset('showForm', 'inventoryItemId', 'quantity', 'search');
+        $this->resetValidation();
+        $this->dispatch('service-editor-state', serviceOrderId: $this->serviceOrderId, editor: 'parts', open: false);
+    }
+
+    public function updatedShowForm(bool $value): void
+    {
+        if (! $value) {
+            $this->closeForm();
+        }
     }
 
     public function usePart(): void
@@ -75,7 +102,8 @@ class ServiceParts extends Component
 
             return;
         }
-        $this->reset('inventoryItemId', 'quantity', 'search');
+        $this->closeForm();
+        $this->dispatch('service-work-updated', serviceOrderId: $this->serviceOrderId);
         session()->flash('partStatus', 'Part terpakai; stok dan riwayat tercatat.');
     }
 
@@ -91,6 +119,7 @@ class ServiceParts extends Component
 
             return;
         }
+        $this->dispatch('service-work-updated', serviceOrderId: $this->serviceOrderId);
         session()->flash('partStatus', 'Part dikembalikan. Riwayat pemakaian tetap tersimpan.');
     }
 
@@ -123,7 +152,7 @@ class ServiceParts extends Component
             }
         }
 
-        return view('livewire.service-parts', ['parts' => $parts, 'matches' => $matches->take(30), 'refineSearch' => $matches->count() > 30, 'partsSubtotal' => $this->formatMoney($subtotal),
+        return view('livewire.service-parts', ['managesWorkshop' => $this->actor()->role->managesWorkshop(), 'parts' => $parts, 'matches' => $matches->take(30), 'refineSearch' => $matches->count() > 30, 'partsSubtotal' => $this->formatMoney($subtotal),
             'locked' => in_array($order->status, [ServiceStatus::Completed, ServiceStatus::ReadyForPickup, ServiceStatus::Delivered, ServiceStatus::Cancelled], true) || DB::table('receipts')->where('service_order_id', $order->id)->whereIn('status', ['final', 'paid'])->exists()]);
     }
 }

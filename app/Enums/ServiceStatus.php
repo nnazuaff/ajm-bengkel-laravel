@@ -18,12 +18,12 @@ enum ServiceStatus: string
     public function transitions(): array
     {
         return match ($this) {
-            self::Waiting => [self::Inspection, self::Cancelled],
-            self::Inspection => [self::Approved, self::Cancelled],
+            self::Waiting => [self::InProgress, self::Inspection, self::Cancelled],
+            self::Inspection => [self::InProgress, self::Approved, self::Cancelled],
             self::Approved => [self::InProgress, self::Cancelled],
             self::InProgress => [self::WaitingPart, self::Completed, self::Cancelled],
             self::WaitingPart => [self::InProgress, self::Cancelled],
-            self::Completed => [self::ReadyForPickup],
+            self::Completed => [self::Delivered, self::ReadyForPickup],
             self::ReadyForPickup => [self::Delivered],
             self::Delivered, self::Cancelled => [],
         };
@@ -37,14 +37,14 @@ enum ServiceStatus: string
     public function label(): string
     {
         return match ($this) {
-            self::Waiting => 'Menunggu',
+            self::Waiting => 'Antre',
             self::Inspection => 'Pemeriksaan',
             self::Approved => 'Disetujui',
             self::InProgress => 'Dikerjakan',
             self::WaitingPart => 'Menunggu part',
             self::Completed => 'Selesai',
             self::ReadyForPickup => 'Siap diambil',
-            self::Delivered => 'Diserahkan',
+            self::Delivered => 'Sudah diambil',
             self::Cancelled => 'Dibatalkan',
         };
     }

@@ -16,6 +16,16 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
+it('opens a compact part modal and preserves a failed usage draft', function () {
+    $order = ServiceOrder::factory()->create();
+    Livewire::actingAs(User::factory()->create(['role' => 'owner']))
+        ->test(ServiceParts::class, ['serviceOrderId' => $order->id])
+        ->assertSet('showForm', false)->call('openForm')->assertSet('showForm', true)
+        ->set('quantity', '0')->call('usePart')->assertHasErrors(['quantity'])
+        ->assertSet('showForm', true)->assertSet('quantity', '0')
+        ->call('closeForm')->assertSet('showForm', false)->assertSet('quantity', '1');
+});
+
 it('provides an assigned mechanic part picker and return controls without editable prices', function () {
     $admin = User::factory()->create(['role' => 'admin']);
     $mechanic = User::factory()->create(['role' => 'mechanic']);
@@ -25,7 +35,7 @@ it('provides an assigned mechanic part picker and return controls without editab
     $this->actingAs($mechanic);
     $page = Livewire::test(ServiceParts::class, ['serviceOrderId' => $order->id])->assertSee('Part servis')
         ->set('search', 'Busi')->assertSee('Busi UI')->set('inventoryItemId', (string) $item->id)->set('quantity', '2')
-        ->call('usePart')->assertHasNoErrors()->assertSee('Rp 30.000,50');
+        ->call('usePart')->assertHasNoErrors()->assertDontSee('Rp 30.000,50');
     $part = ServiceItem::sole();
     $page->call('returnPart', $part->id)->assertHasNoErrors()->assertSee('Dikembalikan');
     expect($item->fresh()->current_stock)->toBe(5);

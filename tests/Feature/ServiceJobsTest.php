@@ -240,6 +240,26 @@ it('allows terminal history but displays stale form errors after parent is close
         ->assertSee($job->name)->assertDontSee('Tambah pekerjaan');
 });
 
+it('offers a small owner job modal without routine status or mechanic controls', function () {
+    $order = ServiceOrder::factory()->create();
+    Livewire::actingAs(User::factory()->create(['role' => 'owner']))
+        ->test(ServiceJobs::class, ['serviceOrderId' => $order->id])
+        ->assertSet('showForm', false)->call('create')
+        ->assertSeeHtml('data-flux-modal')->assertDontSee('Status pekerjaan')
+        ->assertDontSee('Mekanik pekerjaan')->set('form.name', 'Servis rutin')
+        ->set('form.labor_price', '25000.00')->call('save')->assertHasNoErrors()
+        ->assertDispatched('service-work-updated');
+    expect(ServiceJob::where('name', 'Servis rutin')->sole()->mechanic_id)->toBeNull();
+});
+
+it('keeps mechanic work prices and subtotals private', function () {
+    $mechanic = User::factory()->create(['role' => 'mechanic']);
+    $order = ServiceOrder::factory()->create(['mechanic_id' => $mechanic->id]);
+    ServiceJob::factory()->for($order)->create(['name' => 'Cek rem', 'labor_price' => '123456.78']);
+    Livewire::actingAs($mechanic)->test(ServiceJobs::class, ['serviceOrderId' => $order->id])
+        ->assertSee('Cek rem')->assertDontSee('Rp 123.456,78')->assertDontSee('Subtotal jasa');
+});
+
 it('formats decimal money without floating point and rejects nonnumeric data', function () {
     $component = new ServiceJobs;
     expect($component->formatMoney('999999999999.99'))->toBe('Rp 999.999.999.999,99')

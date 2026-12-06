@@ -53,6 +53,15 @@ class ServicePhotos extends Component
         $this->order();
     }
 
+    public function updated(string $property): void
+    {
+        $this->order();
+        if (in_array($property, ['photo', 'caption', 'category', 'serviceJobId'], true)) {
+            $this->dispatch('service-editor-state', serviceOrderId: $this->serviceOrderId, editor: 'photos',
+                open: $this->photo !== null || $this->caption !== '' || $this->serviceJobId !== '');
+        }
+    }
+
     public function updatedPhoto(): void
     {
         $order = $this->order();
@@ -74,6 +83,7 @@ class ServicePhotos extends Component
             'service_job_id' => $this->serviceJobId === '' ? null : $this->serviceJobId,
         ]);
         $this->reset('photo', 'caption', 'serviceJobId');
+        $this->dispatch('service-editor-state', serviceOrderId: $this->serviceOrderId, editor: 'photos', open: false);
         $this->notice = 'Foto berhasil disimpan.';
         $this->resetValidation();
         $this->dispatch('service-photos-updated');

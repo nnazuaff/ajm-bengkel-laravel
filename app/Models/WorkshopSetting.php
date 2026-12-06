@@ -6,9 +6,16 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Storage;
 
+/** @property string|null $oil_change_labor_price */
 #[Fillable(['name', 'phone', 'address', 'receipt_footer', 'logo_path', 'horizontal_logo_path', 'favicon_path'])]
 class WorkshopSetting extends Model
 {
+    /** @return array<string, string> */
+    protected function casts(): array
+    {
+        return ['oil_change_labor_price' => 'decimal:2'];
+    }
+
     public function publicLogoUrl(): ?string
     {
         $path = $this->logo_path;

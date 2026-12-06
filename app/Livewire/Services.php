@@ -13,6 +13,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
@@ -47,7 +48,9 @@ class Services extends Component
 
     public function boot(): void
     {
-        $this->authorize('viewAny', ServiceOrder::class);
+        $actor = User::query()->find(Auth::id());
+        abort_unless($actor instanceof User, 403);
+        Gate::forUser($actor)->authorize('viewAny', ServiceOrder::class);
     }
 
     public function mount(?int $serviceOrder = null): void
@@ -62,6 +65,9 @@ class Services extends Component
     public function updated(string $property): void
     {
         $this->authorize('viewAny', ServiceOrder::class);
+        if (str_starts_with($property, 'detail.') && $this->selectedOrderId !== null) {
+            $this->dispatch('service-editor-state', serviceOrderId: $this->selectedOrderId, editor: 'order', open: true);
+        }
         if (in_array($property, ['search', 'statusFilter', 'mechanicFilter', 'sourceFilter'], true)) {
             $this->resetPage();
         }
@@ -91,6 +97,48 @@ class Services extends Component
         $this->resetValidation();
     }
 
+    #[On('service-work-updated')]
+    public function refreshWorkspace(int $serviceOrderId): void
+    {
+        $this->authorize('viewAny', ServiceOrder::class);
+        if ($this->selectedOrderId === $serviceOrderId) {
+            $this->authorize('view', ServiceOrder::query()->findOrFail($serviceOrderId));
+        }
+        // Render fresh summaries without replacing pending detail or child input.
+    }
+
+    public function startService(): void
+    {
+        $this->changeLifecycle('start');
+    }
+
+    public function deliverService(): void
+    {
+        $this->changeLifecycle('deliver');
+    }
+
+    private function changeLifecycle(string $method): void
+    {
+        $actor = User::query()->findOrFail(Auth::id());
+        $order = ServiceOrder::query()->findOrFail($this->selectedOrderId);
+        Gate::forUser($actor)->authorize('update', $order);
+        $this->resetValidation('detail.status');
+        try {
+            $order = app(UpdateServiceOrder::class)->{$method}($actor, $order);
+        } catch (ValidationException $exception) {
+            foreach ($exception->errors() as $key => $messages) {
+                foreach ($messages as $message) {
+                    $this->addError('detail.'.$key, $message);
+                }
+            }
+
+            return;
+        }
+        $this->detail['status'] = $order->status->value;
+        $this->dispatch('service-work-updated', serviceOrderId: $order->id);
+        session()->flash('status', $method === 'start' ? 'Servis mulai dikerjakan.' : 'Motor sudah diambil. Pembayaran tidak berubah.');
+    }
+
     public function saveOrder(): void
     {
         $this->authorize('viewAny', ServiceOrder::class);
@@ -98,7 +146,7 @@ class Services extends Component
         $order = ServiceOrder::query()->findOrFail($this->selectedOrderId);
         $this->authorize('update', $order);
         /** @var User $actor */
-        $actor = Auth::user();
+        $actor = User::query()->findOrFail(Auth::id());
         $input = [
             'status' => $this->detail['status'] ?? '',
             'diagnosis' => ($this->detail['diagnosis'] ?? '') === '' ? null : $this->detail['diagnosis'],
@@ -122,6 +170,8 @@ class Services extends Component
         }
 
         $this->fillDetail($order);
+        $this->dispatch('service-work-updated', serviceOrderId: $order->id);
+        $this->dispatch('service-editor-state', serviceOrderId: $order->id, editor: 'order', open: false);
         session()->flash('status', 'Servis '.$order->service_number.' berhasil diperbarui.');
     }
 
@@ -133,7 +183,7 @@ class Services extends Component
             'notes' => $order->notes ?? '',
         ];
         /** @var User $actor */
-        $actor = Auth::user();
+        $actor = User::query()->findOrFail(Auth::id());
         if ($actor->role->managesWorkshop()) {
             $this->detail['mechanic_id'] = $order->mechanic_id ?? '';
         }
@@ -143,7 +193,7 @@ class Services extends Component
     {
         $this->authorize('viewAny', ServiceOrder::class);
         /** @var User $actor */
-        $actor = Auth::user();
+        $actor = User::query()->findOrFail(Auth::id());
         $managesWorkshop = $actor->role->managesWorkshop();
         $search = Str::squish(Str::substr($this->search, 0, 120));
         $mechanics = $managesWorkshop ? User::query()->where('role', Role::Mechanic)->orderBy('name')->get(['id', 'name']) : collect();

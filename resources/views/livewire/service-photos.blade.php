@@ -1,4 +1,7 @@
 <section class="space-y-5 border-t border-zinc-200 pt-6 dark:border-zinc-800" aria-labelledby="photos-heading-{{ $serviceOrderId }}">
+    <details wire:ignore.self wire:key="service-photo-details-{{ $serviceOrderId }}">
+    <summary class="cursor-pointer text-sm font-medium">Foto dokumentasi ({{ $photos->count() }})</summary>
+    <div class="mt-4 space-y-4">
     <header>
         <flux:heading level="3" id="photos-heading-{{ $serviceOrderId }}">Dokumentasi servis</flux:heading>
         <p class="mt-1 text-sm text-zinc-500">Foto privat; admin, mekanik ditugaskan, dan akun pelanggan pemilik dapat melihat.</p>
@@ -34,7 +37,7 @@
                     <flux:error name="service_job_id" />
                 </flux:field>
             </div>
-            <flux:textarea wire:model="caption" label="Keterangan (opsional)" rows="2" maxlength="1000" />
+            <flux:textarea wire:model.live.debounce.400ms="caption" label="Keterangan (opsional)" rows="2" maxlength="1000" />
             <div class="flex flex-wrap items-center justify-end gap-3">
                 <span role="status" wire:loading wire:target="photo,savePhoto" class="text-sm text-zinc-500">Mengunggah foto…</span>
                 <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="photo,savePhoto">Simpan foto</flux:button>
@@ -45,7 +48,7 @@
         @forelse ($photos as $photoRecord)
             <figure wire:key="service-photo-{{ $photoRecord->id }}" class="overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-700">
                 <a href="{{ route('documentation.show', $photoRecord) }}" target="_blank" rel="noopener" aria-label="Buka foto {{ $photoRecord->category->label() }} {{ $photoRecord->caption }}">
-                    <img src="{{ route('documentation.show', $photoRecord) }}" alt="{{ $photoRecord->caption ?? 'Dokumentasi '.$photoRecord->category->label() }}" loading="lazy" class="h-48 w-full bg-zinc-100 object-contain dark:bg-zinc-800" />
+                    <img src="{{ route('documentation.show', $photoRecord) }}" alt="{{ $photoRecord->caption ?? 'Dokumentasi '.$photoRecord->category->label() }}" loading="lazy" class="h-28 w-full bg-zinc-100 object-contain dark:bg-zinc-800" />
                 </a>
                 <figcaption class="space-y-2 p-3 text-sm">
                     <p class="font-medium">{{ $photoRecord->category->label() }} · {{ $photoRecord->serviceJob?->name ?? 'Dokumentasi order' }}</p>
@@ -71,4 +74,6 @@
             <p class="col-span-full rounded-lg border border-dashed border-zinc-300 px-4 py-8 text-center text-sm text-zinc-500 dark:border-zinc-700">Belum ada foto dokumentasi.</p>
         @endforelse
     </div>
+    </div>
+    </details>
 </section>

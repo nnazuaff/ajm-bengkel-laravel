@@ -6,6 +6,7 @@ use App\Enums\Role;
 use App\Enums\ServiceJobStatus;
 use App\Enums\ServiceStatus;
 use App\Models\AuditLog;
+use App\Models\Receipt;
 use App\Models\ServiceJob;
 use App\Models\ServiceOrder;
 use App\Models\User;
@@ -18,6 +19,43 @@ use Illuminate\Validation\ValidationException;
 
 class SaveServiceJob
 {
+    /** Complete reviewed legacy work without reopening its completed order. */
+    public function completeForReceipt(User $actor, ServiceOrder $order, ServiceJob $job): ServiceJob
+    {
+        return DB::transaction(function () use ($actor, $order, $job): ServiceJob {
+            $actor = User::findOrFail($actor->id);
+            $order = ServiceOrder::query()->lockForUpdate()->findOrFail($order->id);
+            Gate::forUser($actor)->authorize('update', $order);
+            Gate::forUser($actor)->authorize('create', Receipt::class);
+            $receipt = $order->receipt()->lockForUpdate()->first();
+            if ($receipt && $receipt->status->value !== 'draft') {
+                throw ValidationException::withMessages(['receipt' => 'Pekerjaan terkunci karena bon sudah diterbitkan.']);
+            }
+            if ($order->status === ServiceStatus::InProgress) {
+                return $this->save($actor, $order, ['status' => 'completed'], $job);
+            }
+            if (! in_array($order->status, [ServiceStatus::Completed, ServiceStatus::ReadyForPickup], true)) {
+                throw ValidationException::withMessages(['status' => 'Mulai atau lanjutkan servis terlebih dahulu.']);
+            }
+            $current = $order->jobs()->lockForUpdate()->findOrFail($job->id);
+            if (in_array($current->status, [ServiceJobStatus::Completed, ServiceJobStatus::Cancelled], true)) {
+                return $current;
+            }
+            $before = $current->status->value;
+            if (! $current->update(['status' => ServiceJobStatus::Completed])) {
+                throw new \RuntimeException('Pekerjaan gagal diselesaikan.');
+            }
+            $audit = AuditLog::create(['actor_id' => $actor->id, 'action' => 'service_job.updated',
+                'entity_type' => ServiceJob::class, 'entity_id' => $current->id,
+                'context' => ['before' => ['status' => $before], 'after' => ['status' => 'completed'], 'changed_fields' => ['status'], 'legacy_receipt_completion' => true]]);
+            if (! $audit->exists) {
+                throw new \RuntimeException('Audit pekerjaan gagal disimpan.');
+            }
+
+            return $current;
+        }, attempts: 5);
+    }
+
     /** @param array<string, mixed> $input */
     public function save(User $actor, ServiceOrder $order, array $input, ?ServiceJob $job = null): ServiceJob
     {
@@ -78,11 +116,14 @@ class SaveServiceJob
             $current->service_order_id = $currentOrder->id;
             $current->save();
             if ($job === null || $current->wasChanged()) {
-                AuditLog::create([
+                $audit = AuditLog::create([
                     'actor_id' => $actor->id, 'action' => $job === null ? 'service_job.created' : 'service_job.updated',
                     'entity_type' => ServiceJob::class, 'entity_id' => $current->id,
                     'context' => ['before' => $before, 'after' => $current->only(['status', 'labor_price', 'mechanic_id']), 'changed_fields' => array_keys($current->getChanges())],
                 ]);
+                if (! $audit->exists) {
+                    throw new \RuntimeException('Audit pekerjaan gagal disimpan.');
+                }
             }
 
             return $current;

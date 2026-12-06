@@ -15,10 +15,75 @@ use Illuminate\Validation\ValidationException;
 
 class UpdateServiceOrder
 {
+    public function start(User $actor, ServiceOrder $order): ServiceOrder
+    {
+        return DB::transaction(function () use ($actor, $order): ServiceOrder {
+            $actor = User::query()->findOrFail($actor->id);
+            $current = ServiceOrder::query()->lockForUpdate()->findOrFail($order->id);
+            Gate::forUser($actor)->authorize('update', $current);
+            if ($current->status === ServiceStatus::InProgress) {
+                // A retry is not evidence of when unrecorded historical work began.
+                return $current;
+            }
+            if (! in_array($current->status, [ServiceStatus::Waiting, ServiceStatus::Inspection, ServiceStatus::Approved, ServiceStatus::WaitingPart], true)) {
+                throw ValidationException::withMessages(['status' => 'Servis ini tidak dapat dimulai. Muat ulang order.']);
+            }
+            $before = $current->status;
+            $current->status = ServiceStatus::InProgress;
+            $current->started_at ??= now();
+            if (! $current->save()) {
+                throw new \RuntimeException('Perubahan servis gagal disimpan.');
+            }
+            $audit = AuditLog::create([
+                'actor_id' => $actor->id, 'action' => 'service.updated',
+                'entity_type' => ServiceOrder::class, 'entity_id' => $current->id,
+                'context' => ['before' => ['status' => $before->value], 'after' => ['status' => $current->status->value], 'changed_fields' => array_keys($current->getChanges())],
+            ]);
+            if (! $audit->exists) {
+                throw new \RuntimeException('Audit gagal disimpan.');
+            }
+
+            return $current;
+        }, attempts: 5);
+    }
+
+    public function deliver(User $actor, ServiceOrder $order): ServiceOrder
+    {
+        return DB::transaction(function () use ($actor, $order): ServiceOrder {
+            $actor = User::query()->findOrFail($actor->id);
+            Gate::forUser($actor)->authorize('manage-workshop');
+            $current = ServiceOrder::query()->lockForUpdate()->findOrFail($order->id);
+            Gate::forUser($actor)->authorize('update', $current);
+            if ($current->status === ServiceStatus::Delivered) {
+                return $current;
+            }
+            if (! in_array($current->status, [ServiceStatus::Completed, ServiceStatus::ReadyForPickup], true)) {
+                throw ValidationException::withMessages(['status' => 'Selesaikan servis sebelum menyerahkan motor.']);
+            }
+            $before = $current->status;
+            $current->status = ServiceStatus::Delivered;
+            $current->delivered_at ??= now();
+            if (! $current->save()) {
+                throw new \RuntimeException('Penyerahan motor gagal disimpan.');
+            }
+            $audit = AuditLog::create([
+                'actor_id' => $actor->id, 'action' => 'service.updated',
+                'entity_type' => ServiceOrder::class, 'entity_id' => $current->id,
+                'context' => ['before' => ['status' => $before->value], 'after' => ['status' => $current->status->value], 'changed_fields' => array_keys($current->getChanges())],
+            ]);
+            if (! $audit->exists) {
+                throw new \RuntimeException('Audit gagal disimpan.');
+            }
+
+            return $current;
+        }, attempts: 5);
+    }
+
     /** @param array<string, mixed> $input */
     public function update(User $actor, ServiceOrder $order, array $input): ServiceOrder
     {
         return DB::transaction(function () use ($actor, $order, $input): ServiceOrder {
+            $actor = User::query()->findOrFail($actor->id);
             $current = ServiceOrder::query()->lockForUpdate()->findOrFail($order->id);
             Gate::forUser($actor)->authorize('update', $current);
             $data = Validator::make($input, [
@@ -74,9 +139,11 @@ class UpdateServiceOrder
             if ($next === ServiceStatus::Delivered && $current->delivered_at === null) {
                 $current->delivered_at = now();
             }
-            $current->save();
+            if (! $current->save()) {
+                throw new \RuntimeException('Perubahan servis gagal disimpan.');
+            }
             if ($current->wasChanged()) {
-                AuditLog::create([
+                $audit = AuditLog::create([
                     'actor_id' => $actor->id,
                     'action' => 'service.updated',
                     'entity_type' => ServiceOrder::class,
@@ -87,6 +154,9 @@ class UpdateServiceOrder
                         'changed_fields' => array_keys($current->getChanges()),
                     ],
                 ]);
+                if (! $audit->exists) {
+                    throw new \RuntimeException('Audit gagal disimpan.');
+                }
             }
 
             return $current;

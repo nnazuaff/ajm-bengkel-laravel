@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * @property int $id
  * @property int $service_order_id
+ * @property string|null $preset_key
  * @property string $name
  * @property string|null $description
  * @property int|null $mechanic_id
@@ -29,6 +30,13 @@ class ServiceJob extends Model
     protected function casts(): array
     {
         return ['labor_price' => 'decimal:2', 'status' => ServiceJobStatus::class, 'mechanic_id' => 'integer'];
+    }
+
+    public const OIL_CHANGE = 'oil_change';
+
+    public function isOilChange(): bool
+    {
+        return $this->preset_key === self::OIL_CHANGE || strcasecmp(trim($this->name), 'Ganti oli') === 0;
     }
 
     /** @return BelongsTo<ServiceOrder, $this> */

@@ -31,6 +31,21 @@ it('opens a dedicated service page with protected embedded work modules', functi
         ->assertOk()->assertSee($order->complaint);
 });
 
+it('shows contextual start and preserves pending notes on workspace refresh', function () {
+    $order = ServiceOrder::factory()->create(['status' => ServiceStatus::Waiting]);
+    Livewire::actingAs(User::factory()->create(['role' => 'owner']))
+        ->test(Services::class, ['serviceOrder' => $order->id])
+        ->assertSee('Mulai sekarang')->assertSee('Tetap di antrean')->assertDontSeeHtml('wire:model="detail.status"')
+        ->assertDontSeeHtml('wire:model="detail.mechanic_id"')
+        ->set('detail.notes', 'Catatan belum disimpan')->call('refreshWorkspace', $order->id)
+        ->assertSet('detail.notes', 'Catatan belum disimpan')
+        ->call('startService')->assertHasNoErrors()
+        ->assertSet('detail.notes', 'Catatan belum disimpan');
+    expect($order->fresh()->status)->toBe(ServiceStatus::InProgress)
+        ->and($order->fresh()->started_at)->not->toBeNull()
+        ->and($order->fresh()->diagnosis)->toBeNull();
+});
+
 it('records diagnosis status and mechanic on the dedicated service page', function () {
     $admin = User::factory()->create(['role' => 'admin']);
     $mechanic = User::factory()->create(['role' => 'mechanic']);
@@ -132,6 +147,15 @@ it('restricts detail routes to managers and the assigned mechanic', function () 
     $this->actingAs($mechanic)->get(route('services.detail', $order))->assertOk();
     Livewire::actingAs($other)->test(Services::class, ['serviceOrder' => $order->id])->assertForbidden();
     Livewire::actingAs($mechanic)->test(Services::class, ['serviceOrder' => 999999])->assertNotFound();
+});
+
+it('tracks pending photo captions without uploading or discarding them', function () {
+    $order = ServiceOrder::factory()->create();
+    Livewire::actingAs(User::factory()->create(['role' => 'owner']))
+        ->test(ServicePhotos::class, ['serviceOrderId' => $order->id])
+        ->set('caption', 'Bukti belum disimpan')->assertDispatched('service-editor-state',
+            serviceOrderId: $order->id, editor: 'photos', open: true)
+        ->call('$refresh')->assertSet('caption', 'Bukti belum disimpan');
 });
 
 it('locks the service detail page flag against browser tampering', function () {
