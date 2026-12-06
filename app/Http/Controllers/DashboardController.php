@@ -28,9 +28,10 @@ class DashboardController extends Controller
             ->when($user->role === Role::Mechanic, fn ($query) => $query->where('mechanic_id', $user->id));
         $counts = (clone $orders)->selectRaw('status, COUNT(*) as aggregate')->groupBy('status')->pluck('aggregate', 'status');
         $metrics = [];
-        foreach (['waiting', 'inspection', 'in_progress', 'waiting_part', 'ready_for_pickup'] as $status) {
+        foreach (['waiting', 'inspection', 'approved', 'in_progress', 'waiting_part', 'completed', 'ready_for_pickup'] as $status) {
             $metrics[$status] = (int) ($counts[$status] ?? 0);
         }
+        $metrics['uncollected'] = $metrics['completed'] + $metrics['ready_for_pickup'];
         $metrics['received_today'] = (clone $orders)->whereDate('received_at', today())->count();
         $metrics['completed_today'] = (clone $orders)->whereDate('completed_at', today())->count();
 
@@ -49,7 +50,14 @@ class DashboardController extends Controller
         return view('dashboard', [
             'metrics' => $metrics,
             'latestActivities' => $user->role->managesWorkshop() ? AuditLog::query()->with('actor')->latest('id')->limit(8)->get() : collect(),
-            'latestOrders' => $orders->with(['vehicle', 'customer', 'mechanic'])->latest('received_at')->limit(6)->get(),
+            'latestOrders' => $orders->whereNotIn('status', ['delivered', 'cancelled'])
+                ->with(['vehicle', 'customer', 'mechanic'])->oldest('received_at')->orderBy('id')->paginate(15),
+            'unpaidReceipts' => $user->role->managesWorkshop()
+                ? Receipt::query()->where('status', 'final')->where('payment_status', '!=', 'paid')
+                    ->with(['customer', 'vehicle'])
+                    ->withSum(['payments as paid_amount' => fn ($query) => $query->whereNull('reversed_at')], 'amount')
+                    ->oldest('transaction_date')->orderBy('id')->paginate(10, pageName: 'unpaidPage')
+                : collect(),
         ]);
     }
 }

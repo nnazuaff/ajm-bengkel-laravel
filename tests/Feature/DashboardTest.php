@@ -48,6 +48,27 @@ it('shows stock risk unpaid bon and actual payment revenue to managers', functio
         ->assertViewHas('metrics', fn (array $metrics) => $metrics['low_stock'] === 1 && $metrics['out_of_stock'] === 1 && $metrics['unpaid_receipts'] === 1 && $metrics['revenue_today'] === '12500.25');
 });
 
+it('keeps all active vehicles visible across dates instead of the latest six orders', function () {
+    $active = ServiceOrder::factory()->create(['status' => 'completed', 'received_at' => now()->subMonth(), 'completed_at' => now()->subWeeks(2)]);
+    ServiceOrder::factory()->count(8)->create(['status' => 'delivered', 'received_at' => now()]);
+    $this->actingAs(User::factory()->create(['role' => 'owner']))->get('/dashboard')->assertOk()
+        ->assertSee($active->service_number)->assertSee('Motor di bengkel')
+        ->assertViewHas('metrics', fn ($metrics) => $metrics['completed'] === 1)
+        ->assertViewHas('latestOrders', fn ($orders) => $orders->pluck('id')->all() === [$active->id]);
+});
+
+it('shows old unpaid balances after handover and subtracts only actual unreversed payments', function () {
+    $order = ServiceOrder::factory()->create(['status' => 'delivered', 'received_at' => now()->subMonth()]);
+    $receipt = Receipt::factory()->create(['service_order_id' => $order->id, 'receipt_number' => 'BON-OLD-UNPAID', 'status' => 'final', 'payment_status' => 'partial', 'grand_total' => '100000.00', 'transaction_date' => now()->subMonth()]);
+    Payment::factory()->create(['receipt_id' => $receipt->id, 'amount' => '25000.00']);
+    Payment::factory()->create(['receipt_id' => $receipt->id, 'amount' => '10000.00', 'reversed_at' => now()]);
+    $this->actingAs(User::factory()->create(['role' => 'owner']))->get('/dashboard')->assertOk()
+        ->assertSee('BON-OLD-UNPAID')->assertSee('Rp 75.000')->assertSee(route('receipts.edit', $receipt));
+    $this->actingAs(User::factory()->create(['role' => 'mechanic']))->get('/dashboard')->assertOk()
+        ->assertDontSee('BON-OLD-UNPAID')->assertDontSee('Rp 75.000')->assertDontSee('Bon belum lunas')
+        ->assertViewHas('unpaidReceipts', fn ($receipts) => $receipts->isEmpty());
+});
+
 it('limits mechanic dashboard counts to their assigned orders', function () {
     $mechanic = User::factory()->create(['role' => 'mechanic']);
     ServiceOrder::factory()->create(['status' => 'waiting', 'mechanic_id' => $mechanic->id]);
