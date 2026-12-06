@@ -71,7 +71,7 @@
             </div>
             <div id="cara-booking" class="ajm-visit">
                 <div><h3>Mau datang di waktu tertentu?</h3><p>Booking dulu, isi data motor dan keluhannya. Petugas akan mengonfirmasi jadwal lewat kontak yang kamu berikan. Tanpa akun juga bisa.</p></div>
-                <div><h3>Sudah sampai di bengkel?</h3><p>Scan QR atau buka check-in, lalu minta kode ke petugas. Setelah diterima, progres servis, foto pekerjaan, dan bon bisa dilihat di akunmu.</p></div>
+                <div><h3>Sudah sampai di bengkel?</h3><p>Langsung temui petugas dan ceritakan keluhan motormu. Kalau sudah booking, sebutkan nama atau kontak yang dipakai. Progres servis, foto pekerjaan, dan bon tersedia di akun pelanggan yang sudah terhubung.</p></div>
             </div>
         </section>
 
@@ -91,36 +91,36 @@
             <div class="ajm-faq-intro" data-slot="faq-header">
                 <p class="ajm-faq-eyebrow" data-slot="faq-eyebrow">FAQ</p>
                 <h2 id="faq-heading" data-slot="faq-title">Yang sering ditanyakan</h2>
-                <p data-slot="faq-description">Masih bingung mau booking atau check-in? Cek jawabannya di sini.</p>
+                <p data-slot="faq-description">Mau booking atau langsung datang? Cek jawabannya di sini.</p>
             </div>
             <div class="ajm-faq-list" data-slot="faq-list">
-                <div class="ajm-faq-item" data-slot="faq-item">
-                    <h3 class="ajm-faq-question"><button type="button" id="faq-trigger-1" data-slot="faq-question" aria-expanded="false" aria-controls="faq-answer-1">Booking dan check-in bedanya apa?</button></h3>
-                    <div id="faq-answer-1" class="ajm-faq-answer" data-slot="faq-answer" role="region" aria-labelledby="faq-trigger-1" hidden>
-                        <p>Booking untuk mengajukan jadwal sebelum datang. Isi data motor, keluhan, dan waktu kedatangan, lalu tunggu konfirmasi petugas. Check-in dilakukan saat kamu sudah di bengkel: minta kode dari petugas, isi formulir, lalu tunggu pemeriksaan dan penerimaan motor. Booking tidak otomatis menjadi check-in.</p>
-                        <p><a href="{{ $bookingUrl }}">Ajukan booking</a> · <a href="{{ route('check-in') }}">Buka check-in</a></p>
+                <details name="ajm-faq" class="ajm-faq-item" data-slot="faq-item">
+                    <summary class="ajm-faq-question" data-slot="faq-question">Bagaimana cara booking servis?</summary>
+                    <div class="ajm-faq-answer" data-slot="faq-answer">
+                        <p>Booking untuk mengajukan jadwal sebelum datang. Isi data motor, keluhan, dan waktu kedatangan, lalu tunggu konfirmasi petugas. Saat tiba, petugas akan mencatat penerimaan motor sebelum servis dimulai.</p>
+                        <p><a href="{{ $bookingUrl }}">Ajukan booking</a></p>
                     </div>
-                </div>
-                <div class="ajm-faq-item" data-slot="faq-item">
-                    <h3 class="ajm-faq-question"><button type="button" id="faq-trigger-2" data-slot="faq-question" aria-expanded="false" aria-controls="faq-answer-2">Kalau mau booking, perlu punya akun?</button></h3>
-                    <div id="faq-answer-2" class="ajm-faq-answer" data-slot="faq-answer" role="region" aria-labelledby="faq-trigger-2" hidden><p>Tidak. Kamu bisa booking tanpa akun dengan mengisi kontak, data motor, jadwal, dan keluhan. Petugas akan menghubungi kamu untuk mengonfirmasi jadwal; mengirim formulir belum berarti jadwal sudah disetujui.</p></div>
-                </div>
-                <div class="ajm-faq-item" data-slot="faq-item">
-                    <h3 class="ajm-faq-question"><button type="button" id="faq-trigger-3" data-slot="faq-question" aria-expanded="false" aria-controls="faq-answer-3">Sudah sampai di bengkel, bagaimana cara check-in?</button></h3>
-                    <div id="faq-answer-3" class="ajm-faq-answer" data-slot="faq-answer" role="region" aria-labelledby="faq-trigger-3" hidden><p>Scan QR di bengkel atau buka halaman check-in. Minta kode bengkel 6 digit ke petugas, lalu isi formulir. Jika sudah punya akun pelanggan, masuk dulu agar tidak perlu daftar ulang. Setelah dikirim, tunggu petugas memeriksa identitas dan motor kamu.</p></div>
-                </div>
-                <div class="ajm-faq-item" data-slot="faq-item">
-                    <h3 class="ajm-faq-question"><button type="button" id="faq-trigger-4" data-slot="faq-question" aria-expanded="false" aria-controls="faq-answer-4">Bisa langsung datang tanpa booking?</button></h3>
-                    <div id="faq-answer-4" class="ajm-faq-answer" data-slot="faq-answer" role="region" aria-labelledby="faq-trigger-4" hidden><p>Bisa. Datang langsung dengan motor kamu, lalu sampaikan keluhannya ke petugas. Di bengkel kamu bisa check-in memakai kode dari petugas, atau petugas mencatat kedatanganmu sebagai walk-in.</p></div>
-                </div>
-                <div class="ajm-faq-item" data-slot="faq-item">
-                    <h3 class="ajm-faq-question"><button type="button" id="faq-trigger-5" data-slot="faq-question" aria-expanded="false" aria-controls="faq-answer-5">Apa yang harus disiapkan sebelum motor dicek?</button></h3>
-                    <div id="faq-answer-5" class="ajm-faq-answer" data-slot="faq-answer" role="region" aria-labelledby="faq-trigger-5" hidden><p>Siapkan pelat nomor, informasi motor, perkiraan kilometer saat ini, dan ceritakan gejala yang kamu rasakan. Kalau sudah booking, sebutkan nama atau kontak yang dipakai agar petugas mudah menemukan pengajuannya.</p></div>
-                </div>
-                <div class="ajm-faq-item" data-slot="faq-item">
-                    <h3 class="ajm-faq-question"><button type="button" id="faq-trigger-6" data-slot="faq-question" aria-expanded="false" aria-controls="faq-answer-6">Setelah servis, catatannya bisa dilihat di mana?</button></h3>
-                    <div id="faq-answer-6" class="ajm-faq-answer" data-slot="faq-answer" role="region" aria-labelledby="faq-trigger-6" hidden><p>Melalui akun pelanggan setelah identitas dan motor kamu diverifikasi petugas. Kamu bisa melihat progres, riwayat servis, dokumentasi pekerjaan jika tersedia, dan bon yang sudah dibuat.</p></div>
-                </div>
+                </details>
+                <details name="ajm-faq" class="ajm-faq-item" data-slot="faq-item">
+                    <summary class="ajm-faq-question" data-slot="faq-question">Kalau mau booking, perlu punya akun?</summary>
+                    <div class="ajm-faq-answer" data-slot="faq-answer"><p>Tidak. Kamu bisa booking tanpa akun dengan mengisi kontak, data motor, jadwal, dan keluhan. Petugas akan menghubungi kamu untuk mengonfirmasi jadwal; mengirim formulir belum berarti jadwal sudah disetujui.</p></div>
+                </details>
+                <details name="ajm-faq" class="ajm-faq-item" data-slot="faq-item">
+                    <summary class="ajm-faq-question" data-slot="faq-question">Sudah sampai di bengkel, harus bagaimana?</summary>
+                    <div class="ajm-faq-answer" data-slot="faq-answer"><p>Temui petugas, sebutkan nama atau kontak booking jika ada, lalu ceritakan keluhan motor. Petugas akan memeriksa data dan mencatat motor yang diterima. Tidak perlu mengisi formulir kedatangan sendiri.</p></div>
+                </details>
+                <details name="ajm-faq" class="ajm-faq-item" data-slot="faq-item">
+                    <summary class="ajm-faq-question" data-slot="faq-question">Bisa langsung datang tanpa booking?</summary>
+                    <div class="ajm-faq-answer" data-slot="faq-answer"><p>Bisa. Datang langsung dengan motor kamu, lalu sampaikan keluhannya ke petugas. Petugas mencatat data pelanggan, motor, kilometer, dan keluhan sebelum menerima servis.</p></div>
+                </details>
+                <details name="ajm-faq" class="ajm-faq-item" data-slot="faq-item">
+                    <summary class="ajm-faq-question" data-slot="faq-question">Apa yang harus disiapkan sebelum motor dicek?</summary>
+                    <div class="ajm-faq-answer" data-slot="faq-answer"><p>Siapkan pelat nomor, informasi motor, perkiraan kilometer saat ini, dan ceritakan gejala yang kamu rasakan. Kalau sudah booking, sebutkan nama atau kontak yang dipakai agar petugas mudah menemukan pengajuannya.</p></div>
+                </details>
+                <details name="ajm-faq" class="ajm-faq-item" data-slot="faq-item">
+                    <summary class="ajm-faq-question" data-slot="faq-question">Setelah servis, catatannya bisa dilihat di mana?</summary>
+                    <div class="ajm-faq-answer" data-slot="faq-answer"><p>Melalui akun pelanggan setelah identitas dan motor kamu diverifikasi petugas. Kamu bisa melihat progres, riwayat servis, dokumentasi pekerjaan jika tersedia, dan bon yang sudah dibuat.</p></div>
+                </details>
             </div>
         </section>
 

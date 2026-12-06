@@ -14,38 +14,31 @@ it('renders a scoped dark homepage with local workshop photos and simple service
         ->assertDontSee('gsap')->assertDontSee('lenis');
 });
 
-it('explains workshop booking and check-in in an accessible homepage FAQ', function () {
+it('explains booking and staff reception in an accessible homepage FAQ', function () {
     $this->get(route('home'))->assertOk()
         ->assertSee('Yang sering ditanyakan')
-        ->assertSee('Booking dan check-in bedanya apa?')
+        ->assertSee('Bagaimana cara booking servis?')
         ->assertSee('Booking untuk mengajukan jadwal sebelum datang.')
         ->assertSee('Kalau mau booking, perlu punya akun?')
-        ->assertSee('Sudah sampai di bengkel, bagaimana cara check-in?')
+        ->assertSee('Sudah sampai di bengkel, harus bagaimana?')
         ->assertSee('Bisa langsung datang tanpa booking?')
         ->assertSee('Apa yang harus disiapkan sebelum motor dicek?')
         ->assertSee('Setelah servis, catatannya bisa dilihat di mana?')
         ->assertSee('href="'.route('booking.guest').'"', false)
-        ->assertSee('href="'.route('check-in').'"', false)
+        ->assertDontSee('/check-in')
         ->assertSee('data-slot="faq"', false)
         ->assertSee('data-slot="faq-question"', false)
-        ->assertSee('data-slot="faq-answer"', false)
-        ->assertSee('<h3 class="ajm-faq-question"><button', false);
+        ->assertSee('data-slot="faq-answer"', false);
 });
 
-it('starts with every FAQ answer closed', function () {
-    $html = $this->get(route('home'))->assertOk()->getContent();
+it('renders closed FAQ questions that browsers can open without JavaScript', function () {
+    $document = new DOMDocument;
+    @$document->loadHTML($this->get(route('home'))->assertOk()->getContent());
+    $xpath = new DOMXPath($document);
 
-    expect(substr_count($html, 'aria-expanded="false"'))->toBe(6);
-    expect(substr_count($html, 'aria-labelledby="faq-trigger-1" hidden'))->toBe(1);
-    expect(substr_count($html, 'aria-labelledby="faq-trigger-6" hidden'))->toBe(1);
-});
-
-it('renders six labeled accordion items with animatable answers', function () {
-    $html = $this->get(route('home'))->assertOk()->getContent();
-
-    expect(substr_count($html, 'data-slot="faq-item"'))->toBe(6);
-    expect(substr_count($html, 'data-slot="faq-question"'))->toBe(6);
-    expect(substr_count($html, 'data-slot="faq-answer"'))->toBe(6);
+    expect($xpath->query('//section[@id="faq"]//details'))->toHaveCount(6)
+        ->and($xpath->query('//section[@id="faq"]//details[not(@open)]/summary[normalize-space()]'))->toHaveCount(6)
+        ->and($xpath->query('//section[@id="faq"]//details/*[@data-slot="faq-answer" and not(@hidden)]'))->toHaveCount(6);
 });
 
 it('uses configured contact for working whatsapp and location links without fictional business data', function () {
@@ -77,5 +70,5 @@ it('keeps staff navigation out of customer-only checkin and sends existing custo
     $this->actingAs(User::factory()->create(['role' => 'owner']))->get(route('home'))
         ->assertOk()->assertSee(route('dashboard'))->assertDontSee('Check-in di bengkel');
     $this->actingAs(User::factory()->create())->get(route('home'))
-        ->assertOk()->assertSee(route('booking.mine'))->assertSee(route('check-in'));
+        ->assertOk()->assertSee(route('booking.mine'))->assertDontSee('/check-in');
 });

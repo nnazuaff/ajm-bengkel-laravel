@@ -1,83 +1,29 @@
 <?php
 
-use App\Actions\ManageCheckInCode;
-use App\Actions\ProcessCheckIn;
-use App\Livewire\PublicCheckIn;
-use App\Models\AuditLog;
+use App\Actions\SubmitCheckIn;
+use App\Livewire\CustomerPortal;
 use App\Models\CheckIn;
 use App\Models\Customer;
 use App\Models\User;
+use App\Models\Vehicle;
 use Livewire\Livewire;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
-it('never replaces or logs in a preexisting account using public contact fields', function () {
-    $owner = User::factory()->create(['role' => 'owner']);
+it('never replaces or logs in a preexisting account using retired public contact fields', function () {
     $existing = User::factory()->create(['phone' => '6281234567890']);
     $customer = Customer::factory()->create(['user_id' => $existing->id, 'phone' => $existing->phone]);
-    $original = $existing->getRawOriginal('password');
-    $code = app(ManageCheckInCode::class)->generate($owner);
-    $panel = Livewire::test(PublicCheckIn::class)->set('name', 'Impostor')->set('phone', '081234567890')->set('code', $code->code)->set('email', 'new@example.test')->update(calls: [['method' => 'submit', 'params' => [], 'path' => '']], updates: ['password' => 'safe-password-123', 'password_confirmation' => 'safe-password-123']);
-    $panel->assertHasErrors('phone');
-    expect(User::count())->toBe(2)->and(CheckIn::count())->toBe(0);
+    $before = $existing->fresh()->getRawOriginal();
+    expect(fn () => app(SubmitCheckIn::class)->submit(['name' => 'Impostor', 'phone' => $existing->phone, 'email' => $existing->email, 'password' => 'new-password'], 'known-token'))->toThrow(HttpException::class);
     $this->assertGuest();
-    expect($existing->fresh()->getRawOriginal('password'))->toBe($original)->and($customer->fresh()->user_id)->toBe($existing->id);
+    expect($existing->fresh()->getRawOriginal())->toBe($before)->and($customer->fresh()->user_id)->toBe($existing->id)->and(User::count())->toBe(1)->and(CheckIn::count())->toBe(0);
 });
 
-it('keeps offline history inaccessible until reception identity confirmation', function () {
-    $owner = User::factory()->create(['role' => 'owner']);
-    $customer = Customer::factory()->create(['phone' => '6281234567890']);
-    $code = app(ManageCheckInCode::class)->generate($owner);
-    $panel = Livewire::test(PublicCheckIn::class)->set('name', 'Guest')->set('phone', '081234567890')->set('code', $code->code)->set('email', 'new@example.test')->update(calls: [['method' => 'submit', 'params' => [], 'path' => '']], updates: ['password' => 'safe-password-123', 'password_confirmation' => 'safe-password-123']);
-    expect($customer->fresh()->user_id)->toBeNull();
-    app(ProcessCheckIn::class)->process($owner, CheckIn::sole(), ['identity_verified' => true, 'vehicle' => ['license_plate' => 'D1234AA', 'brand' => 'Honda', 'model' => 'Vario'], 'current_mileage' => 1, 'complaint' => 'Check']);
-    $panel->call('refreshStatus')->assertRedirect(route('portal'));
-    expect($customer->fresh()->user_id)->toBe(auth()->id());
-});
-
-it('does not transfer a waiting browser handoff to a second submitter', function () {
-    $owner = User::factory()->create(['role' => 'owner']);
-    $code = app(ManageCheckInCode::class)->generate($owner);
-    Livewire::test(PublicCheckIn::class)->set('name', 'Guest')->set('phone', '081234567890')->set('code', $code->code)->set('email', 'new@example.test')->update(calls: [['method' => 'submit', 'params' => [], 'path' => '']], updates: ['password' => 'safe-password-123', 'password_confirmation' => 'safe-password-123']);
-    $hash = CheckIn::sole()->browser_token_hash;
-    session()->forget('check_in');
-    Livewire::test(PublicCheckIn::class)->set('name', 'Other')->set('phone', '081234567890')->set('code', $code->code)->set('email', 'new@example.test')->update(calls: [['method' => 'submit', 'params' => [], 'path' => '']], updates: ['password' => 'safe-password-123', 'password_confirmation' => 'safe-password-123'])->assertHasErrors();
-    expect(CheckIn::count())->toBe(1)->and(CheckIn::sole()->browser_token_hash)->toBe($hash);
-    $this->assertGuest();
-});
-
-it('rolls identity activation back when service audit is vetoed', function () {
-    $owner = User::factory()->create(['role' => 'owner']);
-    $code = app(ManageCheckInCode::class)->generate($owner);
-    Livewire::test(PublicCheckIn::class)->set('name', 'Guest')->set('phone', '081234567890')->set('code', $code->code)->set('email', 'new@example.test')->update(calls: [['method' => 'submit', 'params' => [], 'path' => '']], updates: ['password' => 'safe-password-123', 'password_confirmation' => 'safe-password-123']);
-    AuditLog::creating(fn ($audit) => $audit->action === 'check_in.converted' ? false : null);
-    try {
-        expect(fn () => app(ProcessCheckIn::class)->process($owner, CheckIn::sole(), ['identity_verified' => true, 'vehicle' => ['license_plate' => 'D1234AA', 'brand' => 'Honda', 'model' => 'Vario'], 'current_mileage' => 1, 'complaint' => 'Check']))->toThrow(RuntimeException::class);
-    } finally {
-        AuditLog::flushEventListeners();
-    }
-    expect(User::find(CheckIn::sole()->account_id)->identity_verified_at)->toBeNull();
-    $this->assertGuest();
-});
-
-it('expires and cancels browser handoffs without login', function () {
-    $owner = User::factory()->create(['role' => 'owner']);
-    $code = app(ManageCheckInCode::class)->generate($owner);
-    $panel = Livewire::test(PublicCheckIn::class)->set('name', 'Guest')->set('phone', '081234567890')->set('code', $code->code)->set('email', 'new@example.test')->update(calls: [['method' => 'submit', 'params' => [], 'path' => '']], updates: ['password' => 'safe-password-123', 'password_confirmation' => 'safe-password-123']);
-    app(ProcessCheckIn::class)->cancel($owner, CheckIn::sole());
-    $panel->call('refreshStatus')->assertSet('status', 'cancelled')->assertNoRedirect();
-    CheckIn::sole()->update(['browser_access_expires_at' => now()->subSecond()]);
-    $panel->call('refreshStatus')->assertSet('status', 'expired')->assertNoRedirect();
-    $this->assertGuest();
-});
-
-it('continues an already authenticated customers own confirmed checkin without replacing the session', function () {
-    $owner = User::factory()->create(['role' => 'owner']);
+it('keeps offline history inaccessible despite matching phone email and vehicle plate', function () {
     $user = User::factory()->create(['phone' => '6281234567890']);
-    $customer = Customer::factory()->create(['user_id' => $user->id, 'phone' => $user->phone]);
-    $code = app(ManageCheckInCode::class)->generate($owner);
-    $panel = Livewire::actingAs($user)->test(PublicCheckIn::class)->set('name', 'Customer')->set('phone', $user->phone)->set('code', $code->code)->set('email', 'new@example.test')->update(calls: [['method' => 'submit', 'params' => [], 'path' => '']], updates: ['password' => 'safe-password-123', 'password_confirmation' => 'safe-password-123']);
-    app(ProcessCheckIn::class)->process($owner, CheckIn::sole(), ['vehicle' => ['license_plate' => 'D1234AA', 'brand' => 'Honda', 'model' => 'Vario'], 'current_mileage' => 1, 'complaint' => 'Check']);
-    $panel->call('refreshStatus')->assertRedirect(route('portal'));
-    $this->assertAuthenticatedAs($user);
+    $customer = Customer::factory()->create(['phone' => $user->phone, 'email' => $user->email]);
+    $vehicle = Vehicle::factory()->create(['customer_id' => $customer->id]);
+    Livewire::actingAs($user)->test(CustomerPortal::class)->assertDontSee($vehicle->license_plate)->assertSee('Histori lama menunggu verifikasi identitas');
+    expect($customer->fresh()->user_id)->toBeNull();
 });
 
 it('allows a passwordless phone customer to open profile without a fabricated email', function () {
@@ -85,21 +31,11 @@ it('allows a passwordless phone customer to open profile without a fabricated em
     Livewire::actingAs($user)->test('pages::settings.profile')->assertSet('email', '')->assertDontSee('Your email address is unverified.');
 });
 
-it('creates an account and waits for verified reception before logging this browser in', function () {
-    $mechanic = User::factory()->create(['role' => 'mechanic']);
-    $code = app(ManageCheckInCode::class)->generate($mechanic);
-    $panel = Livewire::test(PublicCheckIn::class)->set('name', 'Tamu')->set('phone', '081234567890')->set('code', $code->code)->set('email', 'new@example.test')->update(calls: [['method' => 'submit', 'params' => [], 'path' => '']], updates: ['password' => 'safe-password-123', 'password_confirmation' => 'safe-password-123'])->assertHasNoErrors();
-    $customer = Customer::sole();
-    expect($customer->user_id)->not->toBeNull();
-    $this->assertGuest();
-    $panel->call('refreshStatus')->assertNoRedirect();
-    $this->get(route('check-in'))->assertSee('Tunggu konfirmasi mekanik');
-    $this->assertGuest();
-    $input = ['vehicle' => ['license_plate' => 'D1234AA', 'brand' => 'Honda', 'model' => 'Vario'], 'current_mileage' => 10, 'complaint' => 'Cek'];
-    expect(CheckIn::sole()->requires_identity_verification)->toBeFalse();
-    app(ProcessCheckIn::class)->process($mechanic, CheckIn::sole(), $input);
-    $panel->call('refreshStatus')->assertRedirect(route('portal'));
-    $this->assertAuthenticatedAs($customer->user);
-    $this->get(route('portal'))->assertOk()->assertSee('D1234AA');
-    expect(CheckIn::sole()->browser_token_hash)->toBeNull();
+it('preserves normal credential login for existing historical customers', function () {
+    $user = User::factory()->create(['password' => 'safe-password-123']);
+    $customer = Customer::factory()->create(['user_id' => $user->id]);
+    CheckIn::create(['customer_id' => $customer->id, 'account_id' => $user->id, 'status' => 'processing', 'checked_in_at' => now()->subDays(5)]);
+    $this->post(route('login.store'), ['email' => $user->email, 'password' => 'safe-password-123'])->assertSessionHasNoErrors();
+    $this->assertAuthenticatedAs($user);
+    $this->get(route('portal'))->assertOk()->assertSee(route('booking.mine'));
 });

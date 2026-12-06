@@ -18,7 +18,7 @@ it('provides one-click theme controls on public and authentication navigation', 
         ->assertSee('Ganti ke tema siang')
         ->assertSee('data-theme-sun', false)
         ->assertSee('data-theme-moon', false);
-})->with(['/', '/booking/guest', '/check-in', '/login', '/register', '/forgot-password']);
+})->with(['/', '/booking/guest', '/login', '/register', '/forgot-password']);
 
 it('keeps theme controls in customer and staff navigation', function (string $role, string $path) {
     $this->actingAs(User::factory()->create(['role' => $role]))->get($path)

@@ -15,13 +15,11 @@
                 @if (auth()->user()->role === \App\Enums\Role::Customer)
                     <a href="{{ route('portal') }}" wire:navigate @if(request()->routeIs('portal', 'dashboard')) aria-current="page" @endif>Dashboard</a>
                     <a href="{{ route('booking.mine') }}" wire:navigate @if(request()->routeIs('booking.mine')) aria-current="page" @endif>Booking saya</a>
-                    <a href="{{ route('check-in') }}">Check-in</a>
                 @else
                     <a href="{{ route('dashboard') }}" wire:navigate>Dashboard</a>
                 @endif
             @else
                 <a href="{{ route('booking.guest') }}" wire:navigate>Booking</a>
-                <a href="{{ route('check-in') }}">Check-in</a>
                 <a href="{{ route('login') }}" wire:navigate>Masuk</a>
             @endauth
         </div>
@@ -44,13 +42,11 @@
                         <a href="{{ route('dashboard') }}" wire:navigate>Dashboard</a>
                         @if (auth()->user()->role === \App\Enums\Role::Customer)
                             <a href="{{ route('booking.mine') }}" wire:navigate>Booking saya</a>
-                            <a href="{{ route('check-in') }}">Check-in</a>
                         @endif
                         <a href="{{ route('profile.edit') }}" wire:navigate>Pengaturan akun</a>
                         <form method="POST" action="{{ route('logout') }}">@csrf<button type="submit" data-test="logout-button">Keluar</button></form>
                     @else
                         <a href="{{ route('booking.guest') }}" wire:navigate>Booking</a>
-                        <a href="{{ route('check-in') }}">Check-in</a>
                         <a href="{{ route('login') }}" wire:navigate>Masuk</a>
                     @endauth
                 </div>

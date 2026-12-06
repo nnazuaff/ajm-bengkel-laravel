@@ -28,16 +28,16 @@ class ReceiveWalkIn
         return $this->intake($actor, $input);
     }
 
-    /** @param array<string, mixed> $input */
+    /**
+     * The self-service check-in channel has been retired.
+     *
+     * Keep this boundary closed for stale callers; normal reception uses receive().
+     *
+     * @param  array<string, mixed>  $input
+     */
     public function receiveFromCheckIn(User $actor, array $input): ServiceOrder
     {
-        Gate::forUser($actor)->authorize('work-services');
-        $actor = User::query()->findOrFail($actor->id);
-        if ($actor->role === Role::Mechanic) {
-            $input['mechanic_id'] = $actor->id;
-        }
-
-        return $this->intake($actor, $input);
+        abort(404, 'Check-in mandiri tidak lagi tersedia. Gunakan penerimaan motor.');
     }
 
     /** @param array<string, mixed> $input */
@@ -74,13 +74,36 @@ class ReceiveWalkIn
             'complaint' => ['required', 'string', 'max:5000'],
             'notes' => ['nullable', 'string', 'max:5000'],
             'mechanic_id' => ['nullable', 'integer', Rule::exists('users', 'id')->where('role', Role::Mechanic->value)->whereNull('deleted_at')],
+        ], [
+            'customer.phone.regex' => 'Masukkan nomor WhatsApp yang valid, misalnya 0812 3456 7890.',
+            'vehicle.license_plate.regex' => 'Gunakan huruf dan angka untuk pelat nomor, misalnya D 1234 AB.',
+            'current_mileage.between' => 'Kilometer harus antara 0 dan 2.147.483.647.',
+            'vehicle.year.between' => 'Tahun motor harus antara :min dan :max.',
+            'required' => ':Attribute wajib diisi.',
+            'max' => 'Batasi :attribute hingga :max karakter.',
+            'integer' => 'Isi :attribute dengan bilangan bulat.',
+            'string' => 'Isi :attribute dengan teks.',
+            'email' => 'Masukkan alamat email yang valid.',
+            'exists' => ':Attribute tidak tersedia. Pilih kembali.',
+            'array' => 'Data :attribute tidak valid. Periksa kembali isian.',
+        ], [
+            'vehicle_id' => 'motor', 'customer_id' => 'pelanggan', 'mechanic_id' => 'mekanik',
+            'customer' => 'pelanggan', 'customer.name' => 'nama pelanggan', 'customer.phone' => 'nomor WhatsApp',
+            'customer.email' => 'email', 'customer.address' => 'alamat', 'customer.notes' => 'catatan pelanggan',
+            'vehicle' => 'motor', 'vehicle.license_plate' => 'pelat nomor', 'vehicle.brand' => 'merek motor',
+            'vehicle.model' => 'model motor', 'vehicle.year' => 'tahun motor', 'vehicle.color' => 'warna motor',
+            'vehicle.chassis_number' => 'nomor rangka', 'vehicle.engine_number' => 'nomor mesin', 'vehicle.notes' => 'catatan motor',
+            'current_mileage' => 'kilometer', 'complaint' => 'keluhan pelanggan', 'notes' => 'catatan penerimaan',
         ])->validate();
 
         try {
             return DB::transaction(function () use ($actor, $data, $newVehicle): ServiceOrder {
                 if (! $newVehicle) {
-                    $vehicle = Vehicle::query()->lockForUpdate()->whereKey($data['vehicle_id'])->firstOrFail();
-                    $customer = Customer::query()->lockForUpdate()->findOrFail($vehicle->customer_id);
+                    $vehicle = Vehicle::query()->whereKey($data['vehicle_id'])->lockForUpdate()->first();
+                    $customer = $vehicle ? Customer::query()->lockForUpdate()->find($vehicle->customer_id) : null;
+                    if (! $vehicle || ! $customer) {
+                        throw ValidationException::withMessages(['vehicle_id' => 'Motor atau pemiliknya sudah tidak tersedia. Pilih motor kembali.']);
+                    }
                     if (isset($data['customer_id']) && (int) $data['customer_id'] !== $customer->id) {
                         throw ValidationException::withMessages(['vehicle_id' => 'Motor bukan milik pelanggan yang dipilih.']);
                     }

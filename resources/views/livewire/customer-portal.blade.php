@@ -2,8 +2,6 @@
     <header class="workshop-page-heading">
         <div><flux:heading size="xl" level="1">Portal pelanggan</flux:heading><flux:text class="mt-1">Cek motor kamu, lihat progres servis, lalu buka foto pekerjaan dan bon yang sudah tersedia.</flux:text></div>
         <div class="flex flex-wrap gap-3">
-            @if($pendingCheckIn)<flux:button disabled>Check-in masih menunggu</flux:button><flux:button :href="route('check-in')">Lihat check-in aktif</flux:button>
-            @else<flux:button :href="route('check-in')" variant="primary">Check-in</flux:button>@endif
             <flux:button :href="route('booking.mine')" wire:navigate>Booking saya</flux:button>
         </div>
     </header>
@@ -15,19 +13,6 @@
             <p class="text-sm">Buka Booking saya untuk mengajukan jadwal dan mengecek status permintaan kamu.</p>
         </div>
     @else
-        @if($checkIns->isNotEmpty())
-        <section aria-labelledby="checkins-heading" class="space-y-3">
-            <h2 id="checkins-heading" class="text-lg font-semibold">Check-in saya</h2>
-            @foreach($checkIns as $checkIn)
-                <article class="workshop-panel space-y-2" wire:key="portal-checkin-{{ $checkIn->id }}">
-                    <p class="text-sm">{{ $checkIn->checked_in_at->format('d/m/Y H:i') }} · {{ match($checkIn->status->value) { 'waiting'=>'Menunggu konfirmasi mekanik', 'processing'=>'Sedang diproses', 'converted_to_service'=>'Diterima servis', default=>'Dibatalkan' } }}</p>
-                    @if($checkIn->serviceOrder && $checkIn->serviceOrder->customer_id === $customer->id)
-                        <flux:button size="sm" wire:click="selectOrder({{ $checkIn->service_order_id }})" wire:loading.attr="disabled">Lihat hasil check-in · {{ $checkIn->serviceOrder->service_number }}</flux:button>
-                    @endif
-                </article>
-            @endforeach
-        </section>
-        @endif
         <section aria-labelledby="vehicles-heading" class="space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-3"><h2 id="vehicles-heading" class="text-lg font-semibold">Motor saya</h2><flux:button size="sm" wire:click="selectVehicle" wire:loading.attr="disabled">Semua motor</flux:button></div>
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -47,7 +32,7 @@
             <h2 id="history-heading" class="text-lg font-semibold">Progres & riwayat servis @if ($vehicle) · {{ $vehicle->license_plate }} @endif</h2>
             @forelse ($orders as $service)
                 <article wire:key="portal-service-{{ $service->id }}" class="workshop-panel flex flex-wrap items-center justify-between gap-4">
-                    <div class="min-w-0 space-y-1"><h3 class="break-words font-semibold">{{ $service->service_number }}</h3><p class="text-sm text-zinc-500">{{ $service->vehicle->license_plate }} · {{ $service->received_at->format('d/m/Y') }} · {{ $service->current_mileage }} km</p><p class="text-sm">Mekanik: {{ $service->mechanic?->name ?? 'Belum ditugaskan' }}</p></div>
+                    <div class="min-w-0 space-y-1"><h3 class="break-words font-semibold">{{ $service->service_number }}</h3><p class="text-sm text-zinc-500">{{ $service->vehicle->license_plate }} · {{ $service->received_at->format('d/m/Y') }} · {{ $service->current_mileage }} km</p>@if ($service->mechanic)<p class="text-sm">Mekanik: {{ $service->mechanic->name }}</p>@endif</div>
                     <div class="flex flex-wrap items-center gap-3"><flux:badge :color="$service->status->color()">{{ $service->status->label() }}</flux:badge><flux:button size="sm" wire:click="selectOrder({{ $service->id }})" wire:loading.attr="disabled" aria-label="Detail {{ $service->service_number }}">Detail servis</flux:button></div>
                 </article>
             @empty
@@ -64,7 +49,7 @@
                     <div><dt class="text-sm text-zinc-500">Selesai</dt><dd>{{ $order->completed_at?->format('d/m/Y H:i') ?? 'Belum tercatat' }}</dd></div>
                     <div><dt class="text-sm text-zinc-500">Diserahkan</dt><dd>{{ $order->delivered_at?->format('d/m/Y H:i') ?? 'Belum tercatat' }}</dd></div>
                     <div><dt class="text-sm text-zinc-500">Kilometer</dt><dd>{{ $order->current_mileage }} km</dd></div>
-                    <div><dt class="text-sm text-zinc-500">Mekanik</dt><dd>{{ $order->mechanic?->name ?? 'Belum ditugaskan' }}</dd></div>
+                    @if ($order->mechanic)<div><dt class="text-sm text-zinc-500">Mekanik</dt><dd>{{ $order->mechanic->name }}</dd></div>@endif
                 </dl>
                 <dl class="grid gap-4 md:grid-cols-2"><div><dt class="font-semibold">Keluhan pelanggan</dt><dd class="mt-2 whitespace-pre-line break-words text-sm">{{ $order->complaint }}</dd></div><div><dt class="font-semibold">Diagnosis mekanik</dt><dd class="mt-2 whitespace-pre-line break-words text-sm">{{ $order->diagnosis ?: 'Diagnosis belum dicatat.' }}</dd></div></dl>
                 <section class="space-y-3" aria-labelledby="jobs-heading"><h3 id="jobs-heading" class="font-semibold">Pekerjaan</h3>

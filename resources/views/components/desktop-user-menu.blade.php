@@ -1,11 +1,14 @@
 <flux:dropdown position="bottom" align="start" {{ $attributes }}>
-    <flux:sidebar.profile
-        :name="auth()->user()->name"
-        :initials="auth()->user()->initials()"
-        icon:trailing="chevrons-up-down"
-        :aria-label="__('Menu akun')"
-        data-test="sidebar-menu-button"
-    />
+    <flux:tooltip :content="__('Menu akun')" position="right" class="block min-w-0">
+        <flux:sidebar.profile
+            :name="auth()->user()->name"
+            :initials="auth()->user()->initials()"
+            icon:trailing="chevrons-up-down"
+            :aria-label="__('Menu akun')"
+            class="w-full"
+            data-test="sidebar-menu-button"
+        />
+    </flux:tooltip>
 
     <flux:menu>
         <div class="flex min-w-0 items-center gap-3 px-2 py-2 text-start text-sm">

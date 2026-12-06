@@ -10,6 +10,7 @@ use App\Models\Vehicle;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 it('receives an existing vehicle and snapshots its mileage atomically', function () {
     $actor = User::factory()->create(['role' => 'admin']);
@@ -139,20 +140,23 @@ it('rejects customer and mechanic intake actions', function (string $role) {
         ->toThrow(AuthorizationException::class);
 })->with(['customer', 'mechanic']);
 
-it('allows checkin mechanics only on their own behalf while preserving manager-only manual intake', function () {
+it('rejects retired checkin intake while preserving manager-only manual intake', function () {
     $actor = User::factory()->create(['role' => 'mechanic']);
     $other = User::factory()->create(['role' => 'mechanic']);
     $vehicle = Vehicle::factory()->create(['latest_mileage' => 0]);
     $data = ['vehicle_id' => $vehicle->id, 'current_mileage' => 100, 'complaint' => 'Periksa rem', 'mechanic_id' => $other->id];
     expect(fn () => app(ReceiveWalkIn::class)->receive($actor, $data))->toThrow(AuthorizationException::class);
-    $order = app(ReceiveWalkIn::class)->receiveFromCheckIn($actor, $data);
-    expect($order->mechanic_id)->toBe($actor->id)->and($order->received_by)->toBe($actor->id);
+    expect(fn () => app(ReceiveWalkIn::class)->receiveFromCheckIn($actor, $data))
+        ->toThrow(NotFoundHttpException::class);
+    expect(ServiceOrder::count())->toBe(0)->and($vehicle->fresh()->latest_mileage)->toBe(0);
 });
 
 it('rejects revoked privileges at each checkin intake request', function () {
     $actor = User::factory()->create(['role' => 'mechanic']);
     User::whereKey($actor->id)->update(['role' => 'customer']);
-    expect(fn () => app(ReceiveWalkIn::class)->receiveFromCheckIn($actor, []))->toThrow(AuthorizationException::class);
+    expect(fn () => app(ReceiveWalkIn::class)->receiveFromCheckIn($actor, []))
+        ->toThrow(NotFoundHttpException::class);
+    expect(ServiceOrder::count())->toBe(0);
 });
 
 it('rejects a selected vehicle belonging to a different selected customer', function () {

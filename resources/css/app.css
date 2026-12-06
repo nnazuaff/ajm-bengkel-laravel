@@ -112,16 +112,36 @@ select:focus[data-flux-control] {
     }
 }
 
+/* Keep rail chrome above utility defaults (w-40/hidden) without changing Flux's state. */
+.workshop-sidebar[data-flux-sidebar-collapsed-desktop] [data-flux-sidebar-header],
+.workshop-sidebar[data-flux-sidebar-collapsed-desktop] [data-sidebar-footer] {
+    @apply flex-col;
+}
+
+.workshop-sidebar[data-flux-sidebar-collapsed-desktop] [data-workshop-brand] {
+    @apply w-10;
+}
+
+.workshop-sidebar[data-flux-sidebar-collapsed-desktop] [data-sidebar-brand-full] {
+    @apply hidden;
+}
+
+.workshop-sidebar[data-flux-sidebar-collapsed-desktop] [data-sidebar-brand-compact] {
+    @apply flex;
+}
+
+.workshop-sidebar[data-flux-sidebar-collapsed-desktop] [data-sidebar-desktop-toggle] svg {
+    transform: rotate(180deg);
+}
+
 @media (prefers-reduced-motion: reduce) {
-    .workshop-shell *,
-    .workshop-auth *,
-    .workshop-shell *::before,
-    .workshop-shell *::after,
-    .workshop-auth *::before,
-    .workshop-auth *::after {
-        animation-duration: 0.01ms !important;
-        animation-iteration-count: 1 !important;
-        transition-duration: 0.01ms !important;
-        scroll-behavior: auto !important;
+    .workshop-sidebar,
+    dialog[data-flux-flyout] {
+        transition-property: color, background-color, border-color, opacity;
+    }
+
+    .animate-spin,
+    .animate-pulse {
+        animation: none;
     }
 }

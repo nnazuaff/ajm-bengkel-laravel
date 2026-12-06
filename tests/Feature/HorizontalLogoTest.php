@@ -28,10 +28,17 @@ it('stores a separate horizontal logo and uses it across navigation', function (
         $xpath = new DOMXPath($document);
         $brand = $xpath->query('//*[@data-workshop-brand]')->item(0);
         expect($brand)->not->toBeNull();
-        $image = $xpath->query('.//img', $brand)->item(0);
+        // A compact rail mark is separate from the full-width uploaded brand.
+        $fullBrand = $xpath->query('.//*[@data-sidebar-brand-full]', $brand)->item(0) ?? $brand;
+        $image = $xpath->query('.//img', $fullBrand)->item(0);
         expect($image->getAttribute('src'))->toBe(Storage::disk('public')->url($path))
             ->and($image->getAttribute('alt'))->toBe('AJM Bengkel')
-            ->and(trim($brand->textContent))->toBe('');
+            ->and(trim($fullBrand->textContent))->toBe('');
+        $compact = $xpath->query('.//*[@data-sidebar-brand-compact]', $brand)->item(0);
+        if ($compact instanceof DOMElement) {
+            expect($compact->getAttribute('aria-hidden'))->toBe('true')
+                ->and(explode(' ', $compact->getAttribute('class')))->toContain('hidden');
+        }
     }
 });
 
