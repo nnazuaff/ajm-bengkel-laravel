@@ -81,6 +81,16 @@ class ManageReceipt
         }, attempts: 5);
     }
 
+    /** @param array<string, mixed> $input */
+    public function finalizeWithDraft(User $actor, Receipt $receipt, array $input): Receipt
+    {
+        return DB::transaction(function () use ($actor, $receipt, $input): Receipt {
+            $draft = $this->saveDraft($actor, $receipt, $input);
+
+            return $this->finalize($actor, $draft);
+        }, attempts: 5);
+    }
+
     public function finalize(User $actor, Receipt $receipt): Receipt
     {
         return DB::transaction(function () use ($actor, $receipt): Receipt {
@@ -131,10 +141,72 @@ class ManageReceipt
                 throw ValidationException::withMessages(['amount' => 'Pembayaran harus positif dan tidak melebihi sisa tagihan '.$balance.'.']);
             }
             $payment = $current->payments()->create([...$data, 'created_by' => $actor->id]);
+            if (! $payment->exists) {
+                throw new \RuntimeException('Pembayaran gagal disimpan.');
+            }
             $this->paymentState($current);
             $this->audit($actor, 'payment.created', $current, ['payment_id' => $payment->id, 'amount' => $payment->amount, 'method' => $payment->method->value]);
 
             return $payment;
+        }, attempts: 5);
+    }
+
+    /** @param array<string, mixed> $input */
+    public function payOnce(User $actor, Receipt $receipt, array $input, string $nonce, ?string $expectedBalance = null): Payment
+    {
+        Validator::make(['nonce' => $nonce], ['nonce' => ['required', 'uuid']])->validate();
+        // Ordered values retain exact submitted values across JSON object key ordering.
+        $payload = [];
+        foreach (['amount', 'method', 'paid_at', 'reference'] as $key) {
+            $payload[] = [array_key_exists($key, $input), $input[$key] ?? null];
+        }
+        if ($expectedBalance !== null) {
+            $payload[] = ['remaining_balance', $expectedBalance];
+        }
+
+        return DB::transaction(function () use ($actor, $receipt, $input, $nonce, $payload, $expectedBalance): Payment {
+            [$current] = $this->locked($receipt);
+            Gate::forUser($actor)->authorize('pay', $current);
+            // A locking read sees the committed request after waiting for the receipt lock,
+            // even when an earlier read established a MySQL repeatable-read snapshot.
+            $marker = AuditLog::query()->where('entity_type', Receipt::class)->where('entity_id', $current->id)
+                ->where('action', 'payment.requested')->where('context->nonce', $nonce)->lockForUpdate()->first();
+            if ($marker !== null) {
+                $context = $marker->getAttribute('context');
+                if (! is_array($context) || ! is_int($context['payment_id'] ?? null)
+                    || (int) $marker->actor_id !== $actor->id || ($context['payload'] ?? null) !== $payload) {
+                    throw ValidationException::withMessages(['receipt' => 'Permintaan pembayaran sudah digunakan dengan data berbeda.']);
+                }
+
+                return $current->payments()->lockForUpdate()->findOrFail($context['payment_id']);
+            }
+
+            // Check replay before recalculating a balance already settled by this request.
+            if ($expectedBalance !== null) {
+                $balance = bcsub($current->grand_total, $this->paid($current), 2);
+                if ($balance !== $expectedBalance) {
+                    throw ValidationException::withMessages(['receipt' => 'Sisa tagihan berubah. Periksa saldo terbaru sebelum mencatat pembayaran.']);
+                }
+                $input['amount'] = $balance;
+            }
+            $payment = $this->pay($actor, $current, $input);
+            $this->audit($actor, 'payment.requested', $current, [
+                'nonce' => $nonce, 'payload' => $payload, 'payment_id' => $payment->id,
+            ]);
+
+            return $payment;
+        }, attempts: 5);
+    }
+
+    public function deliverService(User $actor, Receipt $receipt): void
+    {
+        DB::transaction(function () use ($actor, $receipt): void {
+            [$current, $order] = $this->locked($receipt);
+            Gate::forUser($actor)->authorize('view', $current);
+            if ($order === null || ! in_array($current->status, [ReceiptStatus::Final, ReceiptStatus::Paid], true)) {
+                throw ValidationException::withMessages(['receipt' => 'Penyerahan dari halaman ini hanya tersedia untuk bon servis yang sudah diterbitkan.']);
+            }
+            app(UpdateServiceOrder::class)->deliver($actor, $order);
         }, attempts: 5);
     }
 
@@ -197,7 +269,7 @@ class ManageReceipt
     private function paid(Receipt $receipt): string
     {
         $total = '0.00';
-        foreach ($receipt->payments()->whereNull('reversed_at')->get(['amount']) as $payment) {
+        foreach ($receipt->payments()->whereNull('reversed_at')->orderBy('id')->lockForUpdate()->get(['amount']) as $payment) {
             $total = bcadd($total, $payment->amount, 2);
         }
 
@@ -321,6 +393,9 @@ class ManageReceipt
     /** @param array<string, mixed> $context */
     private function audit(User $actor, string $action, Receipt $receipt, array $context = []): void
     {
-        AuditLog::create(['actor_id' => $actor->id, 'action' => $action, 'entity_type' => Receipt::class, 'entity_id' => $receipt->id, 'context' => $context]);
+        $audit = AuditLog::create(['actor_id' => $actor->id, 'action' => $action, 'entity_type' => Receipt::class, 'entity_id' => $receipt->id, 'context' => $context]);
+        if (! $audit->exists) {
+            throw new \RuntimeException('Audit bon gagal disimpan.');
+        }
     }
 }

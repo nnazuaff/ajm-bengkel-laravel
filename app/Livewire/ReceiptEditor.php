@@ -14,6 +14,7 @@ use App\Support\WorkshopInput;
 use Illuminate\Contracts\View\View;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
@@ -52,6 +53,9 @@ class ReceiptEditor extends Component
 
     public string $reference = '';
 
+    #[Locked]
+    public string $paymentNonce = '';
+
     public string $reason = '';
 
     public function boot(): void
@@ -64,6 +68,7 @@ class ReceiptEditor extends Component
 
     public function mount(?int $receipt = null): void
     {
+        $this->paymentNonce = (string) Str::uuid();
         $this->paidAt = now()->format('Y-m-d\TH:i');
         if ($receipt !== null) {
             $this->loadReceipt($receipt);
@@ -113,6 +118,7 @@ class ReceiptEditor extends Component
         $this->items = $receipt->items->filter(fn ($line) => ! $receipt->service_order_id || $line->type === 'custom')
             ->map(fn ($line) => $line->only(['type', 'description', 'quantity', 'unit_price', 'inventory_item_id']))->values()->all();
         $this->reset(['reason', 'amount', 'reference']);
+        $this->paymentNonce = (string) Str::uuid();
         $this->resetValidation();
     }
 
@@ -165,17 +171,39 @@ class ReceiptEditor extends Component
     public function finalize(): void
     {
         $this->authorize('finalize', $this->currentReceipt());
-        app(ManageReceipt::class)->finalize(Auth::user(), $this->currentReceipt());
+        $this->validate(['items' => ['array', 'max:100'], 'items.*' => ['array']]);
+        app(ManageReceipt::class)->finalizeWithDraft(Auth::user(), $this->currentReceipt(), [
+            'discount' => $this->discount, 'notes' => $this->notes, 'items' => $this->items,
+        ]);
         $this->loadReceipt($this->editingId);
         session()->flash('status', 'Bon final terkunci. Stok penjualan langsung telah dicatat.');
     }
 
     public function pay(): void
     {
-        $this->authorize('pay', $this->currentReceipt());
-        app(ManageReceipt::class)->pay(Auth::user(), $this->currentReceipt(), ['amount' => $this->amount, 'method' => $this->method, 'paid_at' => $this->paidAt, 'reference' => $this->reference]);
+        $this->recordPayment(['amount' => $this->amount]);
+    }
+
+    public function payRemaining(string $expectedBalance): void
+    {
+        $this->recordPayment([], $expectedBalance);
+    }
+
+    /** @param array<string, string> $input */
+    private function recordPayment(array $input, ?string $expectedBalance = null): void
+    {
+        $receipt = $this->currentReceipt();
+        app(ManageReceipt::class)->payOnce(Auth::user(), $receipt, [
+            ...$input, 'method' => $this->method, 'paid_at' => $this->paidAt, 'reference' => $this->reference,
+        ], $this->paymentNonce, $expectedBalance);
         $this->loadReceipt($this->editingId);
         session()->flash('status', 'Pembayaran dicatat.');
+    }
+
+    public function deliverService(): void
+    {
+        app(ManageReceipt::class)->deliverService(Auth::user(), $this->currentReceipt());
+        session()->flash('status', 'Pengambilan motor dicatat.');
     }
 
     public function reversePayment(int $id): void
@@ -201,7 +229,7 @@ class ReceiptEditor extends Component
     public function render(): View
     {
         $this->authorize('viewAny', Receipt::class);
-        $selected = $this->editingId ? $this->currentReceipt()->load(['items', 'payments.creator', 'customer', 'serviceOrder']) : null;
+        $selected = $this->editingId ? $this->currentReceipt()->load(['items', 'payments.creator', 'customer', 'serviceOrder.vehicle']) : null;
         $paid = '0.00';
         foreach ($selected !== null ? $selected->payments : [] as $payment) {
             if (! $payment->reversed_at) {
@@ -210,7 +238,8 @@ class ReceiptEditor extends Component
         }
 
         return view('livewire.receipt-editor', [
-            'selected' => $selected, 'paid' => $paid,
+            'selected' => $selected,
+            'balance' => $selected && $selected->status !== ReceiptStatus::Voided ? bcsub($selected->grand_total, $paid, 2) : '0.00',
             'customers' => Customer::orderBy('name')->get(['id', 'name', 'phone']),
             'services' => ServiceOrder::whereIn('status', ['completed', 'ready_for_pickup', 'delivered'])->with('customer')->orderByDesc('id')->get(),
             'products' => InventoryItem::where('is_active', true)->when($this->productSearch !== '', fn ($q) => $q->where(fn ($q) => $q->where('name', 'like', WorkshopInput::like(mb_substr($this->productSearch, 0, 120)))->orWhere('sku', 'like', WorkshopInput::like(mb_substr($this->productSearch, 0, 120)))))->when($this->categoryId !== '', fn ($q) => $q->where('category_id', $this->categoryId))->orderBy('name')->get(),

@@ -3,13 +3,62 @@
 use App\Actions\ManageReceipt;
 use App\Enums\Role;
 use App\Livewire\ReceiptEditor;
+use App\Models\AuditLog;
 use App\Models\InventoryItem;
 use App\Models\Payment;
 use App\Models\Receipt;
 use App\Models\ServiceOrder;
 use App\Models\User;
+use App\Support\ReceiptImage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
+
+it('does not duplicate a partial or full payment when the original editor snapshot retries', function (string $amount) {
+    $actor = User::factory()->create(['role' => 'admin']);
+    $receipt = Receipt::factory()->create(['status' => 'final', 'grand_total' => '100.00']);
+    $component = Livewire::actingAs($actor)->test(ReceiptEditor::class, ['receipt' => $receipt->id])
+        ->set('amount', $amount)->set('reference', 'Transfer pertama');
+    $retry = clone $component;
+    $component->call('pay')->assertHasNoErrors();
+    $retry->call('pay')->assertHasNoErrors();
+    expect($receipt->payments()->count())->toBe(1)
+        ->and($receipt->payments()->sole()->amount)->toBe($amount);
+    if ($amount === '40.00') {
+        $component->set('amount', '40.00')->call('pay')->assertHasNoErrors();
+        expect($receipt->payments()->count())->toBe(2);
+    }
+})->with(['partial' => '40.00', 'full' => '100.00']);
+
+it('keeps the latest payment input and nonce on errors and rotates only after success', function () {
+    $actor = User::factory()->create(['role' => 'admin']);
+    $receipt = Receipt::factory()->create(['status' => 'final', 'grand_total' => '100.00']);
+    $component = Livewire::actingAs($actor)->test(ReceiptEditor::class, ['receipt' => $receipt->id]);
+    $nonce = $component->get('paymentNonce');
+    expect(Str::isUuid($nonce))->toBeTrue();
+    $component->set('amount', '101.00')->set('reference', 'Terbaru')
+        ->call('pay')->assertHasErrors('amount')->assertSet('amount', '101.00')
+        ->assertSet('reference', 'Terbaru')->assertSet('paymentNonce', $nonce);
+    AuditLog::creating(fn () => throw ValidationException::withMessages(['receipt' => 'Audit gagal.']));
+    try {
+        $component->set('amount', '40.00')->call('pay')->assertHasErrors('receipt')
+            ->assertSet('amount', '40.00')->assertSet('reference', 'Terbaru')->assertSet('paymentNonce', $nonce);
+    } finally {
+        AuditLog::flushEventListeners();
+    }
+    expect($receipt->payments()->count())->toBe(0);
+    $component->call('pay')->assertHasNoErrors()->assertSet('amount', '')->assertSet('reference', '');
+    expect($component->get('paymentNonce'))->not->toBe($nonce);
+    Livewire::test(ReceiptEditor::class, ['receipt' => $receipt->id])
+        ->set('amount', '40.00')->call('pay')->assertHasNoErrors();
+    expect($receipt->payments()->count())->toBe(2);
+});
+
+it('locks the server issued payment nonce', function () {
+    $actor = User::factory()->create(['role' => 'admin']);
+    Livewire::actingAs($actor)->test(ReceiptEditor::class)->set('paymentNonce', (string) Str::uuid());
+})->throws(CannotUpdateLockedPropertyException::class);
 
 it('links inventory to a direct spare-part sale with clear stock and payment guidance', function () {
     $admin = User::factory()->create(['role' => 'admin']);
@@ -162,3 +211,27 @@ it('rejects forged draft edits on final receipts', function (string $action) {
         ->call($action, ...($action === 'removeItem' ? [0] : []))->assertHasErrors('receipt');
     expect($receipt->refresh()->status->value)->toBe('final');
 })->with(['save', 'addItem', 'removeItem']);
+
+it('finalizes the latest unsaved discount notes and rows in one confirmation', function () {
+    $actor = User::factory()->create(['role' => 'owner']);
+    $action = app(ManageReceipt::class);
+    $receipt = $action->create($actor, ['items' => [['type' => 'custom', 'description' => 'Cuci', 'quantity' => 1, 'unit_price' => '20000.00']]]);
+    Livewire::actingAs($actor)->test(ReceiptEditor::class, ['receipt' => $receipt->id])
+        ->set('discount', '1000.00')->set('notes', 'Catatan terbaru')->set('items.0.unit_price', '25000.00')
+        ->call('finalize')->assertHasNoErrors();
+    expect($receipt->fresh()->grand_total)->toBe('24000.00')->and($receipt->fresh()->notes)->toBe('Catatan terbaru')
+        ->and($receipt->fresh()->status->value)->toBe('final')->and($receipt->items()->sole()->unit_price)->toBe('25000.00');
+});
+
+it('preserves unsaved editor input and rolls back the draft if final rendering fails', function () {
+    $actor = User::factory()->create(['role' => 'owner']);
+    $receipt = app(ManageReceipt::class)->create($actor, ['notes' => 'Lama', 'items' => [['type' => 'custom', 'description' => 'Cuci', 'quantity' => 1, 'unit_price' => '20000.00']]]);
+    $this->mock(ReceiptImage::class)->shouldReceive('render')->once()
+        ->andThrow(ValidationException::withMessages(['receipt' => 'Gambar tidak dapat dibuat.']));
+    Livewire::actingAs($actor)->test(ReceiptEditor::class, ['receipt' => $receipt->id])
+        ->set('discount', '1000.00')->set('notes', 'Terbaru')->set('items.0.unit_price', '25000.00')
+        ->call('finalize')->assertHasErrors('receipt')->assertSet('discount', '1000.00')->assertSet('notes', 'Terbaru')->assertSet('items.0.unit_price', '25000.00');
+    expect($receipt->fresh()->grand_total)->toBe('20000.00')->and($receipt->fresh()->notes)->toBe('Lama')
+        ->and($receipt->fresh()->status->value)->toBe('draft')->and($receipt->items()->sole()->unit_price)->toBe('20000.00')
+        ->and(AuditLog::where('action', 'receipt.draft_updated')->count())->toBe(0);
+});
