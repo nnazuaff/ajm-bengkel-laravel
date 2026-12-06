@@ -1,5 +1,19 @@
 <?php
 
+use App\Models\User;
+
+it('provides a named keyboard focus target for scrolling operational tables', function (string $route, string $caption) {
+    $document = new DOMDocument;
+    @$document->loadHTML($this->actingAs(User::factory()->create(['role' => 'owner']))->get(route($route))->assertOk()->getContent());
+    $xpath = new DOMXPath($document);
+
+    $regions = $xpath->query('//div[@role="region" and @tabindex="0"][table/caption[normalize-space()="'.$caption.'" and @id=../../@aria-labelledby]]');
+    expect($regions)->toHaveCount(1);
+})->with([
+    ['services.index', 'Daftar servis bengkel'],
+    ['inventory.index', 'Daftar inventori'],
+]);
+
 it('provides mobile labels for every table cell without removing desktop headers', function () {
     $paths = [...glob(resource_path('views/livewire/*.blade.php')), resource_path('views/dashboard.blade.php'), resource_path('views/receipts/show.blade.php')];
     $tables = 0;
@@ -17,5 +31,6 @@ it('provides mobile labels for every table cell without removing desktop headers
             }
         }
     }
-    expect($tables)->toBeGreaterThanOrEqual(16);
+    // Check-in is retired and service parts now use cards; all remaining table cells retain labels.
+    expect($tables)->toBeGreaterThanOrEqual(15);
 });

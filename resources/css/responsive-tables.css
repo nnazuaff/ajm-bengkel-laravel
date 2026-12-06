@@ -1,4 +1,9 @@
 /* One DOM for desktop tables and labelled mobile cards. */
+.workshop-table-scroll:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+
 @media screen and (max-width: 767px) {
     .workshop-responsive-table {
         display: block;
