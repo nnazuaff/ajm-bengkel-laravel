@@ -9,8 +9,78 @@ use App\Models\Customer;
 use App\Models\ServiceOrder;
 use App\Models\User;
 use App\Models\Vehicle;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
+
+it('receives a scheduled booking with one atomic motor arrived action and an authorized retry', function (string $status) {
+    $actor = User::factory()->create(['role' => 'owner']);
+    $booking = Booking::factory()->create(['status' => $status]);
+    $action = app(ConvertBooking::class);
+    $order = $action->arriveAndConvert($actor, $booking, []);
+    $retry = $action->arriveAndConvert($actor, $booking, []);
+
+    expect($booking->fresh()->status->value)->toBe('converted_to_service')
+        ->and($order->status->value)->toBe('waiting')->and($order->started_at)->toBeNull()
+        ->and($retry->id)->toBe($order->id)->and(ServiceOrder::count())->toBe(1)
+        ->and($order->source->value)->toBe('booking')->and($order->booking_id)->toBe($booking->id)
+        ->and(AuditLog::where('action', 'booking.converted')->count())->toBe(1)
+        ->and(AuditLog::where('action', 'booking.updated')->count())->toBe($status === 'arrived' ? 0 : 1);
+    expect(fn () => $action->arriveAndConvert(User::factory()->create(['role' => 'mechanic']), $booking, []))
+        ->toThrow(AuthorizationException::class);
+})->with(['confirmed', 'rescheduled', 'arrived']);
+
+it('rolls scheduled arrival back when a required booking audit is silently vetoed', function (string $event) {
+    $actor = User::factory()->create(['role' => 'admin']);
+    $booking = Booking::factory()->create(['status' => 'confirmed']);
+    AuditLog::creating(fn ($audit) => $audit->action === $event ? false : null);
+    try {
+        expect(fn () => app(ConvertBooking::class)->arriveAndConvert($actor, $booking, []))->toThrow(RuntimeException::class);
+    } finally {
+        AuditLog::flushEventListeners();
+    }
+    expect($booking->fresh()->status->value)->toBe('confirmed')
+        ->and(ServiceOrder::count())->toBe(0)->and(Customer::count())->toBe(0)->and(Vehicle::count())->toBe(0)
+        ->and(AuditLog::count())->toBe(0);
+})->with(['booking.updated', 'booking.converted']);
+
+it('does not record an arrival when intake identity archive mileage or account guards reject it', function (string $guard) {
+    $actor = User::factory()->create(['role' => 'owner']);
+    $account = User::factory()->create();
+    $booking = Booking::factory()->create(['status' => 'confirmed', 'submitted_by' => $account->id, 'current_mileage' => 1000]);
+    $customer = Customer::factory()->create(['phone' => $guard === 'identity' ? '6281234567899' : $booking->phone]);
+    $vehicle = Vehicle::factory()->create(['customer_id' => $customer->id, 'license_plate' => $booking->license_plate, 'latest_mileage' => $guard === 'mileage' ? 2000 : 0]);
+    if ($guard === 'archive') {
+        $vehicle->delete();
+    }
+    if ($guard === 'active') {
+        ServiceOrder::factory()->create(['vehicle_id' => $vehicle->id, 'customer_id' => $customer->id]);
+    }
+    $options = $guard === 'account' ? ['link_account' => true] : [];
+    expect(fn () => app(ConvertBooking::class)->arriveAndConvert($actor, $booking, $options))->toThrow(ValidationException::class);
+    expect($booking->fresh()->status->value)->toBe('confirmed')
+        ->and(ServiceOrder::count())->toBe($guard === 'active' ? 1 : 0)
+        ->and($customer->fresh()->user_id)->toBeNull()
+        ->and(AuditLog::where('action', 'booking.updated')->count())->toBe(0);
+})->with(['identity', 'archive', 'mileage', 'account', 'active']);
+
+it('rolls arrival and conversion back when a model event vetoes required linkage writes', function (string $target) {
+    $actor = User::factory()->create(['role' => 'owner']);
+    $booking = Booking::factory()->create(['status' => 'confirmed']);
+    if ($target === 'order') {
+        ServiceOrder::updating(fn ($order) => $order->isDirty('booking_id') ? false : null);
+    } else {
+        Booking::updating(fn ($current) => $current->status->value === 'converted_to_service' ? false : null);
+    }
+    try {
+        expect(fn () => app(ConvertBooking::class)->arriveAndConvert($actor, $booking, []))->toThrow(RuntimeException::class);
+    } finally {
+        ServiceOrder::flushEventListeners();
+        Booking::flushEventListeners();
+    }
+    expect($booking->fresh()->status->value)->toBe('confirmed')
+        ->and(ServiceOrder::count())->toBe(0)->and(AuditLog::count())->toBe(0);
+})->with(['order', 'booking']);
 
 it('fills the booking snapshot only from a motor belonging to the linked account', function () {
     $account = User::factory()->create();
@@ -89,8 +159,8 @@ it('shows restoration and linking controls and receives through the admin form',
     $customer = Customer::factory()->create(['phone' => $booking->phone]);
     $customer->delete();
     Livewire::actingAs(User::factory()->create(['role' => 'admin']))->test(BookingReview::class)
-        ->call('openBooking', $booking->id)->assertSee('Pulihkan data arsip')->assertSet('detail.link_account', true)
-        ->set('detail.restore_archived', true)->call('convert')->assertHasErrors('detail.ownership_verified')
+        ->call('openBooking', $booking->id)->assertSee('Pulihkan data arsip')->assertSet('detail.link_account', false)
+        ->set('detail.link_account', true)->set('detail.restore_archived', true)->call('convert')->assertHasErrors('detail.ownership_verified')
         ->set('detail.ownership_verified', true)->call('convert')->assertHasNoErrors();
     expect($customer->fresh()->user_id)->toBe($account->id)->and($customer->fresh()->trashed())->toBeFalse();
 });

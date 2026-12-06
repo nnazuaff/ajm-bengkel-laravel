@@ -22,7 +22,7 @@
                     <div>
                         <dt class="text-zinc-500">Kontak pemesan</dt>
                         <dd class="mt-1 font-medium">{{ $selectedBooking->name }}</dd>
-                        <dd class="mt-1">{{ $selectedBooking->phone }}</dd>
+                        <dd class="mt-1"><x-whatsapp-contact :phone="$selectedBooking->phone" :name="$selectedBooking->name" /></dd>
                         <dd class="mt-1 break-all">{{ $selectedBooking->email ?? '—' }}</dd>
                     </div>
                     <div>
@@ -61,7 +61,7 @@
                             $inlineErrors = [...$inlineErrors, 'detail.booking_date', 'detail.arrival_time'];
                         }
                     }
-                    if ($selectedBooking->status === \App\Enums\BookingStatus::Arrived) {
+                    if (in_array($selectedBooking->status, [\App\Enums\BookingStatus::Confirmed, \App\Enums\BookingStatus::Rescheduled, \App\Enums\BookingStatus::Arrived], true)) {
                         $inlineErrors = [...$inlineErrors, 'detail.ownership_verified', 'detail.link_account', 'detail.restore_archived', 'detail.userId', 'detail.mechanic_id', 'detail.phone', 'detail.license_plate', 'detail.vehicle_id', 'detail.vehicle.license_plate', 'detail.customer.phone', 'detail.current_mileage'];
                     }
                 @endphp
@@ -69,16 +69,19 @@
                 @if ($selectedBooking->status->transitions() !== [])
                     <form wire:submit="saveBooking" class="space-y-5">
                         <div class="grid gap-5 md:grid-cols-3">
-                            <flux:field>
-                                <flux:label for="booking-status">Status booking</flux:label>
-                                <select id="booking-status" wire:model.live="detail.status"
-                                    class="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900">
-                                    @foreach ($allowedStatuses as $status)
-                                        <option value="{{ $status->value }}">{{ $status->label() }}</option>
-                                    @endforeach
-                                </select>
-                                <flux:error name="detail.status" />
-                            </flux:field>
+                            <div class="flex flex-wrap gap-2 md:col-span-3">
+                                @if ($selectedBooking->status === \App\Enums\BookingStatus::Pending)
+                                    <flux:button type="button" variant="primary" wire:click="confirmBooking" wire:loading.attr="disabled">Terima jadwal</flux:button>
+                                @endif
+                                @if (in_array(\App\Enums\BookingStatus::Rescheduled, $selectedBooking->status->transitions(), true))
+                                    <flux:button type="button" wire:click="$set('detail.status', 'rescheduled')" wire:loading.attr="disabled">Jadwalkan ulang</flux:button>
+                                @endif
+                                @if (in_array(\App\Enums\BookingStatus::Rejected, $selectedBooking->status->transitions(), true))
+                                    <flux:button type="button" variant="ghost" wire:click="$set('detail.status', 'rejected')" wire:loading.attr="disabled">Tolak booking</flux:button>
+                                @endif
+                                <flux:button type="button" variant="ghost" wire:click="$set('detail.status', 'cancelled')" wire:loading.attr="disabled">Batalkan booking</flux:button>
+                            </div>
+                            <div class="md:col-span-3"><flux:error name="detail.status" /></div>
                             @if (($detail['status'] ?? '') === 'rescheduled')
                                 <flux:input wire:model="detail.booking_date" label="Tanggal jadwal ulang" type="date"
                                     min="{{ now()->toDateString() }}" max="{{ now()->addDays(90)->toDateString() }}"
@@ -95,8 +98,8 @@
                         <div class="flex flex-wrap items-center justify-end gap-3">
                             <span role="status" wire:loading wire:target="saveBooking"
                                 class="text-sm text-zinc-500">Menyimpan…</span>
-                            <flux:button type="submit" variant="primary" wire:loading.attr="disabled"
-                                wire:target="saveBooking">Simpan perubahan</flux:button>
+                            <flux:button type="submit" :variant="in_array($detail['status'] ?? '', ['rescheduled', 'rejected', 'cancelled'], true) ? 'primary' : 'ghost'" wire:loading.attr="disabled"
+                                wire:target="saveBooking">{{ match ($detail['status'] ?? '') { 'rescheduled' => 'Simpan jadwal baru', 'rejected' => 'Konfirmasi penolakan', 'cancelled' => 'Konfirmasi pembatalan', default => 'Simpan catatan' } }}</flux:button>
                         </div>
                     </form>
                 @else
@@ -106,15 +109,17 @@
                             {{ $selectedBooking->admin_notes }}</p>
                     @endif
                 @endif
-                @if ($selectedBooking->status === \App\Enums\BookingStatus::Arrived)
-                    <form wire:submit="convert" class="space-y-4 border-t border-zinc-200 pt-5 dark:border-zinc-800">
-                        <flux:heading level="3">Terima sebagai servis</flux:heading>
+                @if (in_array($selectedBooking->status, [\App\Enums\BookingStatus::Confirmed, \App\Enums\BookingStatus::Rescheduled, \App\Enums\BookingStatus::Arrived], true))
+                    <form wire:submit="convert" @if (($detail['link_account'] ?? false) || ($detail['restore_archived'] ?? false)) wire:confirm="Terima motor dan jalankan opsi arsip/akses histori yang dipilih? Pastikan identitas dan kepemilikan benar." @endif class="space-y-4 border-t border-zinc-200 pt-5 dark:border-zinc-800">
+                        <flux:heading level="3">Motor datang</flux:heading>
                         <p class="text-sm text-zinc-500">Cocokkan motor fisik, plat, dan identitas pemilik. Telepon sama
                             bukan bukti kepemilikan. Master dan order dibuat dalam satu transaksi; data lama tidak
-                            ditimpa.</p>
+                            ditimpa. Satu tindakan ini mencatat kedatangan dan membuat order Antre, belum memulai pekerjaan.</p>
+                        <details @if ($errors->hasAny(['detail.ownership_verified', 'detail.link_account', 'detail.restore_archived', 'detail.mechanic_id'])) open @endif class="space-y-4">
+                            <summary class="cursor-pointer text-sm font-medium">Opsi arsip, akses histori, dan mekanik</summary>
                         @if ($matchingCustomer)
                             <p class="text-sm">Master ditemukan: <strong>{{ $matchingCustomer->name }}</strong> ·
-                                {{ $matchingCustomer->phone }} @if ($matchingCustomer->trashed())
+                                <x-whatsapp-contact :phone="$matchingCustomer->phone" :name="$matchingCustomer->name" /> @if ($matchingCustomer->trashed())
                                     <flux:badge color="amber">Pelanggan arsip</flux:badge>
                                 @endif
                             </p>
@@ -127,20 +132,22 @@
                             </p>
                         @endif
                         @if ($selectedBooking->submitted_by && $selectedBooking->customer?->user_id !== $selectedBooking->submitted_by)
-                            <flux:checkbox wire:model="detail.link_account"
+                            <flux:checkbox wire:model.live="detail.link_account"
                                 label="Konfirmasi akses histori untuk akun pemesan setelah verifikasi identitas" />
                             <p class="text-sm text-zinc-500">Akun ini memperoleh seluruh kendaraan dan histori master
                                 pelanggan. Jangan hubungkan akun orang yang hanya mengantar motor. Hubungan akun lain
                                 tidak diganti otomatis.</p>
                         @endif
                         @if ($matchingCustomer?->trashed() || $matchingVehicle?->trashed())
-                            <flux:checkbox wire:model="detail.restore_archived"
+                            <flux:checkbox wire:model.live="detail.restore_archived"
                                 label="Pulihkan data arsip pelanggan/motor yang cocok" />
                             <p class="text-sm text-zinc-500">Pemulihan mempertahankan ID dan histori lama; tidak membuat
                                 pelanggan duplikat.</p>
                         @endif
-                        <flux:checkbox wire:model="detail.ownership_verified"
-                            label="Saya sudah memverifikasi identitas, motor, dan hak akses histori pelanggan secara langsung" />
+                        @if ($selectedBooking->submitted_by || $matchingCustomer?->trashed() || $matchingVehicle?->trashed())
+                            <flux:checkbox wire:model="detail.ownership_verified"
+                                label="Saya sudah memverifikasi identitas, motor, dan hak akses histori pelanggan secara langsung" />
+                        @endif
 
                         @if (!$selectedBooking->submitted_by || $selectedBooking->customer?->user_id === $selectedBooking->submitted_by)<flux:error name="detail.link_account" />@endif
                         @if (!$matchingCustomer?->trashed() && !$matchingVehicle?->trashed())<flux:error name="detail.restore_archived" />@endif
@@ -149,13 +156,14 @@
                             <flux:label for="booking-mechanic">Mekanik (opsional)</flux:label>
                             <select id="booking-mechanic" wire:model="detail.mechanic_id"
                                 class="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900">
-                                <option value="">Belum ditugaskan</option>
+                                <option value="">Tanpa penugasan</option>
                                 @foreach ($mechanics as $mechanic)
                                     <option value="{{ $mechanic->id }}">{{ $mechanic->name }}</option>
                                 @endforeach
                             </select>
                             <flux:error name="detail.mechanic_id" />
                         </flux:field>
+                        </details>
                         <flux:error name="detail.phone" />
                         <flux:error name="detail.license_plate" />
                         <flux:error name="detail.vehicle_id" />
@@ -165,9 +173,7 @@
                         <div class="flex flex-wrap items-center justify-end gap-3">
                             <span role="status" wire:loading wire:target="convert"
                                 class="text-sm text-zinc-500">Menerima servis…</span>
-                            <flux:button type="submit" variant="primary"
-                                wire:confirm="Terima servis sesuai pilihan? Data arsip yang dipilih dipulihkan. Akun yang dihubungkan dapat mengakses seluruh histori pelanggan. Pastikan kepemilikan benar."
-                                wire:loading.attr="disabled" wire:target="convert">Terima servis</flux:button>
+                            <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="convert">Motor datang</flux:button>
                         </div>
                     </form>
                 @elseif ($selectedBooking->serviceOrder)

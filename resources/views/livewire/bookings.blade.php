@@ -1,7 +1,7 @@
 <section class="mx-auto w-full max-w-7xl space-y-6">
     <header>
         <flux:heading size="xl" level="1">Booking</flux:heading>
-        <flux:text class="mt-1">Tinjau permintaan, konfirmasi kedatangan, lalu terima sebagai servis.</flux:text>
+        <flux:text class="mt-1">Terima jadwal booking. Saat motor datang, langsung buka servisnya.</flux:text>
     </header>
     @if (session('status'))
         <p role="status" class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">{{ session('status') }}</p>
@@ -28,7 +28,7 @@
                     <tr role="row" wire:key="booking-{{ $booking->id }}">
                         <td role="cell" data-label="Booking / jadwal"><p class="font-medium">{{ $booking->booking_number }}</p><p class="mt-1 whitespace-nowrap text-xs text-zinc-500">{{ $booking->booking_date->format('d/m/Y') }} · {{ substr($booking->arrival_time, 0, 5) }} WIB</p></td>
                         <td role="cell" data-label="Motor"><p class="font-semibold">{{ $booking->license_plate }}</p><p class="mt-1 text-zinc-500">{{ $booking->brand }} {{ $booking->model }}</p></td>
-                        <td role="cell" data-label="Pemesan"><p>{{ $booking->name }}</p><p class="mt-1 text-zinc-500">{{ $booking->phone }}</p></td>
+                        <td role="cell" data-label="Pemesan"><p>{{ $booking->name }}</p><p class="mt-1 text-zinc-500"><x-whatsapp-contact :phone="$booking->phone" :name="$booking->name" /></p></td>
                         <td role="cell" data-label="Status" class="whitespace-nowrap"><flux:badge :color="$booking->status->color()" size="sm">{{ $booking->status->label() }}</flux:badge></td>
                         <td role="cell" data-label="Tindakan"><flux:button size="sm" variant="ghost" wire:click="openBooking({{ $booking->id }})" x-on:booking-review-closed.window="if ($event.detail.id === {{ $booking->id }}) $nextTick(() => $el.focus())" wire:loading.attr="disabled" aria-label="Tinjau {{ $booking->booking_number }}">Tinjau</flux:button></td>
                     </tr>

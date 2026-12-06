@@ -85,13 +85,23 @@ class WalkInIntake extends Component
         $this->resetValidation();
     }
 
-    public function useNewVehicle(): void
+    public function useNewVehicle(bool $fromSearch = false): void
     {
         $this->authorize('create', ServiceOrder::class);
+        if ($fromSearch || ($this->selectedVehicleId === null && blank($this->intake['vehicle']['license_plate'] ?? null))) {
+            $this->intake['vehicle']['license_plate'] = $this->searchedPlate() ?? '';
+        }
         $this->selectedVehicleId = null;
         $this->newVehicle = true;
         $this->intake['current_mileage'] = '';
         $this->resetValidation();
+    }
+
+    private function searchedPlate(): ?string
+    {
+        $plate = WorkshopInput::plate($this->intakeSearch);
+
+        return preg_match('/\A[A-Z]{1,2}[0-9]{1,4}[A-Z]{0,3}\z/', $plate) ? $plate : null;
     }
 
     public function useExistingVehicle(): void
@@ -110,25 +120,14 @@ class WalkInIntake extends Component
         $this->resetValidation();
         if (! $this->newVehicle && $this->selectedVehicleId === null) {
             $this->addError('intake.vehicle_id', 'Pilih motor terdaftar atau gunakan motor baru.');
+            $this->dispatch('walk-in-invalid');
 
             return;
         }
 
-        $masters = [];
-        if ($this->newVehicle) {
-            $this->validate([
-                'intake.customer' => ['required', 'array'],
-                'intake.vehicle' => ['required', 'array'],
-            ]);
-            $masters = [
-                'customer' => array_map(fn ($value) => $value === '' ? null : $value, $this->intake['customer'] ?? []),
-                'vehicle' => array_map(fn ($value) => $value === '' ? null : $value, $this->intake['vehicle'] ?? []),
-            ];
-        }
-
         try {
             $order = app(ReceiveWalkIn::class)->receive($actor, [
-                ...$masters,
+                ...($this->newVehicle ? ['customer' => $this->intake['customer'] ?? null, 'vehicle' => $this->intake['vehicle'] ?? null] : []),
                 'vehicle_id' => $this->selectedVehicleId,
                 'current_mileage' => $this->intake['current_mileage'] ?? '',
                 'complaint' => $this->intake['complaint'] ?? '',
@@ -137,10 +136,12 @@ class WalkInIntake extends Component
             ]);
         } catch (ValidationException $exception) {
             foreach ($exception->errors() as $key => $messages) {
-                foreach ($messages as $message) {
-                    $this->addError('intake.'.$key, $message);
-                }
+                $this->addError('intake.'.$key, $messages[0]);
             }
+            if (isset($exception->errors()['vehicle_id'])) {
+                $this->selectedVehicleId = null;
+            }
+            $this->dispatch('walk-in-invalid');
 
             return;
         }
@@ -148,6 +149,7 @@ class WalkInIntake extends Component
         $this->closeIntake();
         session()->flash('status', 'Servis '.$order->service_number.' berhasil diterima.');
         $this->dispatch('walk-in-received');
+        $this->redirectRoute('services.detail', ['serviceOrder' => $order->id], navigate: true);
     }
 
     public function render(): View
@@ -155,13 +157,13 @@ class WalkInIntake extends Component
         $this->authorize('create', ServiceOrder::class);
         $matches = collect();
         $term = Str::squish(Str::substr($this->intakeSearch, 0, 120));
-
-        if ($this->showIntake && ! $this->newVehicle && Str::length($term) >= 2 && $this->selectedVehicleId === null) {
-            $matches = Vehicle::query()->with('customer')
-                ->whereHas('customer', fn (Builder $query) => $query->whereNull('deleted_at'))
-                ->where(fn (Builder $query) => $query
-                    ->whereRaw("license_plate LIKE ? ESCAPE '!'", [WorkshopInput::like(WorkshopInput::plate($term))])
-                    ->orWhereHas('customer', fn (Builder $query) => $query->whereRaw("phone LIKE ? ESCAPE '!'", [WorkshopInput::like(WorkshopInput::phone($term))])))
+        $vehicles = Vehicle::query()->with('customer')->whereHas('customer', fn (Builder $query) => $query->whereNull('deleted_at'));
+        $selectedVehicle = $this->showIntake && $this->selectedVehicleId !== null ? (clone $vehicles)->find($this->selectedVehicleId) : null;
+        $searching = $this->showIntake && ! $this->newVehicle && Str::length($term) >= 2 && $selectedVehicle === null;
+        if ($searching) {
+            $matches = $vehicles->where(fn (Builder $query) => $query
+                ->whereRaw("license_plate LIKE ? ESCAPE '!'", [WorkshopInput::like(WorkshopInput::plate($term))])
+                ->orWhereHas('customer', fn (Builder $query) => $query->whereRaw("phone LIKE ? ESCAPE '!'", [WorkshopInput::like(WorkshopInput::phone($term))])))
                 ->orderBy('license_plate')->limit(11)->get();
         }
 
@@ -169,8 +171,9 @@ class WalkInIntake extends Component
             'mechanics' => $this->showIntake ? User::query()->where('role', Role::Mechanic)->orderBy('name')->get(['id', 'name']) : collect(),
             'vehicleMatches' => $matches->take(10),
             'refineIntakeSearch' => $matches->count() > 10,
-            'selectedVehicle' => $this->showIntake && $this->selectedVehicleId !== null
-                ? Vehicle::query()->with('customer')->whereHas('customer', fn (Builder $query) => $query->whereNull('deleted_at'))->findOrFail($this->selectedVehicleId) : null,
+            'searchEmpty' => $searching && $matches->isEmpty(),
+            'searchedPlate' => $this->searchedPlate(),
+            'selectedVehicle' => $selectedVehicle,
         ]);
     }
 }

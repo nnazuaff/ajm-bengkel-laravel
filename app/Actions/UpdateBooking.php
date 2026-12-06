@@ -56,13 +56,18 @@ class UpdateBooking
     private function save(User $actor, Booking $booking, array $data, string $action): Booking
     {
         $before = $booking->status;
-        $booking->update($data);
+        if (! $booking->update($data)) {
+            throw new \RuntimeException('Perubahan booking gagal disimpan.');
+        }
         if ($booking->wasChanged()) {
-            AuditLog::create([
+            $audit = AuditLog::create([
                 'actor_id' => $actor->id, 'action' => $action,
                 'entity_type' => Booking::class, 'entity_id' => $booking->id,
                 'context' => ['before' => $before->value, 'after' => $booking->status->value, 'changed_fields' => array_keys($booking->getChanges())],
             ]);
+            if (! $audit->exists) {
+                throw new \RuntimeException('Audit gagal disimpan.');
+            }
         }
 
         return $booking;

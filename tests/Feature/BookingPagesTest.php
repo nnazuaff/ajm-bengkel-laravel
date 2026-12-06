@@ -13,6 +13,44 @@ use App\Models\User;
 use App\Models\Vehicle;
 use Livewire\Livewire;
 
+it('receives a scheduled motor directly without account linking by default and opens its service', function () {
+    $actor = User::factory()->create(['role' => 'owner']);
+    $booking = Booking::factory()->create(['status' => 'confirmed', 'submitted_by' => User::factory()->create()->id]);
+    Livewire::actingAs($actor)->test(BookingReview::class)->call('openBooking', $booking->id)
+        ->assertSee('Motor datang')->assertDontSeeHtml('id="booking-status"')
+        ->assertSet('detail.link_account', false)->call('convert')->assertHasNoErrors()
+        ->assertRedirect(route('services.detail', ServiceOrder::sole()->id));
+    expect($booking->fresh()->status)->toBe(BookingStatus::ConvertedToService)
+        ->and(ServiceOrder::sole()->customer->user_id)->toBeNull();
+});
+
+it('confirms selected history options on the conversion submit action', function () {
+    $booking = Booking::factory()->create(['status' => 'confirmed', 'submitted_by' => User::factory()->create()->id]);
+    $page = Livewire::actingAs(User::factory()->create(['role' => 'owner']))
+        ->test(BookingReview::class)->call('openBooking', $booking->id)->set('detail.link_account', true);
+    $document = new DOMDocument;
+    @$document->loadHTML($page->html());
+    $form = null;
+    foreach ($document->getElementsByTagName('form') as $candidate) {
+        if ($candidate->getAttribute('wire:submit') === 'convert') {
+            $form = $candidate;
+        }
+    }
+    expect($form)->not->toBeNull();
+    expect($form->getAttribute('wire:confirm'))->toContain('akses histori');
+});
+
+it('accepts the requested schedule without clearing secondary intake drafts', function () {
+    $booking = Booking::factory()->create(['submitted_by' => User::factory()->create()->id]);
+    $mechanic = User::factory()->create(['role' => 'mechanic']);
+    Livewire::actingAs(User::factory()->create(['role' => 'owner']))->test(BookingReview::class)
+        ->call('openBooking', $booking->id)->assertSee('Terima jadwal')
+        ->set('detail.link_account', true)->set('detail.ownership_verified', true)->set('detail.mechanic_id', $mechanic->id)
+        ->call('confirmBooking')->assertHasNoErrors()
+        ->assertSet('detail.link_account', true)->assertSet('detail.ownership_verified', true)->assertSet('detail.mechanic_id', $mechanic->id);
+    expect($booking->fresh()->status)->toBe(BookingStatus::Confirmed)->and(ServiceOrder::count())->toBe(0);
+});
+
 it('restricts the customer page to verified active customer actors on initial and subsequent requests', function () {
     foreach ([Role::Owner, Role::Admin, Role::Mechanic] as $role) {
         Livewire::actingAs(User::factory()->create(['role' => $role]))->test(CustomerBooking::class)->assertForbidden();

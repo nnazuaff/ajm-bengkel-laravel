@@ -1,9 +1,6 @@
 <?php
 
-use App\Actions\ManageCheckInCode;
-use App\Actions\SubmitCheckIn;
 use App\Livewire\BookingReview;
-use App\Livewire\CheckInIntake;
 use App\Livewire\ReceiptEditor;
 use App\Livewire\StaffEditor;
 use App\Models\Booking;
@@ -23,21 +20,9 @@ it('shows receipt correction validation only beside the reason field', function 
     expect($xpath->query('//ui-field[.//textarea]//*[@data-flux-error]')->item(0)->textContent)->toContain($message);
 });
 
-it('shows checkin identity validation exactly once beside its checkbox', function () {
-    $actor = User::factory()->create(['role' => 'admin']);
-    $code = app(ManageCheckInCode::class)->generate($actor);
-    $entry = app(SubmitCheckIn::class)->submit(['code' => $code->code, 'name' => 'Guest', 'phone' => '081234567890']);
-    $component = Livewire::actingAs($actor)->test(CheckInIntake::class)
-        ->call('openForm', $entry->id)->set('form.vehicle.license_plate', 'D1234AA')
-        ->set('form.vehicle.brand', 'Honda')->set('form.vehicle.model', 'Vario')
-        ->set('form.current_mileage', '10')->set('form.complaint', 'Check')->call('submit')
-        ->assertHasErrors('form.identity_verified');
-    $message = $component->instance()->getErrorBag()->first('form.identity_verified');
-    expect(substr_count($component->html(), e($message)))->toBe(1);
-    $document = new DOMDocument;
-    @$document->loadHTML($component->html());
-    $xpath = new DOMXPath($document);
-    expect($xpath->query('//ui-field[.//ui-checkbox]//*[@data-flux-error]')->item(0)->textContent)->toContain($message);
+it('does not expose an identity form on the retired checkin route', function () {
+    config(['app.debug' => false]);
+    $this->get('/check-in')->assertGone()->assertDontSee('identity_verified');
 });
 
 it('shows staff field validation once', function () {
@@ -50,7 +35,7 @@ it('shows staff field validation once', function () {
 it('shows booking ownership validation once at its checkbox', function () {
     $booking = Booking::factory()->create(['status' => 'arrived']);
     $component = Livewire::actingAs(User::factory()->create(['role' => 'admin']))->test(BookingReview::class)
-        ->call('openBooking', $booking->id)->call('convert')->assertHasErrors('detail.ownership_verified');
+        ->call('openBooking', $booking->id)->set('detail.link_account', true)->call('convert')->assertHasErrors('detail.ownership_verified');
     $message = $component->instance()->getErrorBag()->first('detail.ownership_verified');
     expect(substr_count($component->html(), e($message)))->toBe(1);
 });

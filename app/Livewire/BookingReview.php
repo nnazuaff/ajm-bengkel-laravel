@@ -9,6 +9,7 @@ use App\Models\Booking;
 use App\Models\Customer;
 use App\Models\User;
 use App\Models\Vehicle;
+use App\Support\WorkshopInput;
 use Illuminate\Contracts\View\View;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Support\Facades\Auth;
@@ -79,9 +80,17 @@ class BookingReview extends Component
 
             return;
         }
+        $draft = array_intersect_key($this->detail, array_flip(['link_account', 'restore_archived', 'ownership_verified', 'mechanic_id']));
         $this->fillDetail($booking);
+        $this->detail = [...$this->detail, ...$draft];
         session()->flash('status', 'Booking berhasil diperbarui.');
         $this->dispatch('booking-updated', message: 'Booking berhasil diperbarui.');
+    }
+
+    public function confirmBooking(): void
+    {
+        $this->detail['status'] = 'confirmed';
+        $this->saveBooking();
     }
 
     public function convert(): void
@@ -98,7 +107,10 @@ class BookingReview extends Component
         ]);
         $mechanicId = filled($this->detail['mechanic_id'] ?? null) ? (int) $this->detail['mechanic_id'] : null;
         try {
-            $order = app(ConvertBooking::class)->convert($actor, $booking, $mechanicId, array_intersect_key($this->detail, array_flip(['link_account', 'restore_archived', 'ownership_verified'])));
+            $order = app(ConvertBooking::class)->arriveAndConvert($actor, $booking, [
+                ...array_intersect_key($this->detail, array_flip(['link_account', 'restore_archived', 'ownership_verified'])),
+                'mechanic_id' => $mechanicId,
+            ]);
         } catch (ValidationException $exception) {
             $this->showErrors($exception);
 
@@ -106,12 +118,13 @@ class BookingReview extends Component
         }
         $this->closeBooking();
         $this->dispatch('booking-updated', message: 'Servis berhasil dibuat: '.$order->service_number.'.');
+        $this->redirectRoute('services.detail', ['serviceOrder' => $order->id], navigate: true);
     }
 
     private function fillDetail(Booking $booking): void
     {
         $this->detail = [
-            'link_account' => $booking->submitted_by !== null && $booking->customer?->user_id !== $booking->submitted_by, 'restore_archived' => false, 'ownership_verified' => false,
+            'link_account' => false, 'restore_archived' => false, 'ownership_verified' => false,
             'status' => $booking->status->value,
             'booking_date' => $booking->booking_date->toDateString(),
             'arrival_time' => substr($booking->arrival_time, 0, 5),
@@ -137,16 +150,19 @@ class BookingReview extends Component
             $this->authorize('view', $selectedBooking);
         }
 
-        $matchingVehicle = $selectedBooking !== null ? Vehicle::withTrashed()->where('license_plate', $selectedBooking->license_plate)->first() : null;
-        $matchingCustomer = $matchingVehicle !== null
-            ? Customer::withTrashed()->find($matchingVehicle->customer_id)
-            : ($selectedBooking !== null ? Customer::withTrashed()->where('phone', $selectedBooking->phone)->first() : null);
+        if ($selectedBooking !== null && ($selectedBooking->customer_id !== null || $selectedBooking->vehicle_id !== null)) {
+            $matchingVehicle = Vehicle::withTrashed()->find($selectedBooking->vehicle_id);
+            $matchingCustomer = Customer::withTrashed()->find($selectedBooking->customer_id);
+        } else {
+            $matchingVehicle = $selectedBooking !== null ? Vehicle::withTrashed()->where('license_plate', WorkshopInput::plate($selectedBooking->license_plate))->first() : null;
+            $matchingCustomer = $matchingVehicle !== null
+                ? Customer::withTrashed()->find($matchingVehicle->customer_id)
+                : ($selectedBooking !== null ? Customer::withTrashed()->where('phone', WorkshopInput::phone($selectedBooking->phone))->first() : null);
+        }
 
         return view('livewire.booking-review', [
             'matchingCustomer' => $matchingCustomer, 'matchingVehicle' => $matchingVehicle,
             'selectedBooking' => $selectedBooking,
-            'allowedStatuses' => $selectedBooking !== null
-                ? array_unique([$selectedBooking->status, ...$selectedBooking->status->transitions()], SORT_REGULAR) : [],
             'mechanics' => $selectedBooking !== null
                 ? User::query()->where('role', Role::Mechanic)->orderBy('name')->get(['id', 'name']) : collect(),
         ]);

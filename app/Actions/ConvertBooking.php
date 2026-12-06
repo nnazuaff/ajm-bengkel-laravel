@@ -18,13 +18,35 @@ use Illuminate\Validation\ValidationException;
 
 class ConvertBooking
 {
+    /** @param array<string, mixed> $input */
+    public function arriveAndConvert(User $actor, Booking $booking, array $input): ServiceOrder
+    {
+        return DB::transaction(function () use ($actor, $booking, $input): ServiceOrder {
+            $actor = User::query()->findOrFail($actor->id);
+            $current = Booking::query()->lockForUpdate()->findOrFail($booking->id);
+            Gate::forUser($actor)->authorize('convert', $current);
+            $data = Validator::make($input, [
+                'mechanic_id' => ['nullable', 'integer'],
+                'link_account' => ['sometimes', 'boolean'],
+                'restore_archived' => ['sometimes', 'boolean'],
+                'ownership_verified' => ['sometimes', 'boolean'],
+            ])->validate();
+            if (in_array($current->status, [BookingStatus::Confirmed, BookingStatus::Rescheduled], true)) {
+                $current = app(UpdateBooking::class)->update($actor, $current, ['status' => BookingStatus::Arrived->value]);
+            }
+
+            return $this->convert($actor, $current, isset($data['mechanic_id']) ? (int) $data['mechanic_id'] : null, $data);
+        }, attempts: 5);
+    }
+
     /** @param array<string, mixed> $options */
     public function convert(User $actor, Booking $booking, ?int $mechanicId = null, array $options = []): ServiceOrder
     {
         return DB::transaction(function () use ($actor, $booking, $mechanicId, $options): ServiceOrder {
+            $actor = User::query()->findOrFail($actor->id);
             $current = Booking::query()->lockForUpdate()->findOrFail($booking->id);
             Gate::forUser($actor)->authorize('convert', $current);
-            $existing = ServiceOrder::query()->where('booking_id', $current->id)->first();
+            $existing = ServiceOrder::query()->where('booking_id', $current->id)->lockForUpdate()->first();
             if ($current->status === BookingStatus::ConvertedToService) {
                 if ($existing === null || $existing->booking_id !== $current->id || $existing->source !== ServiceSource::Booking) {
                     throw ValidationException::withMessages(['status' => 'Relasi servis booking tidak konsisten. Hubungi admin.']);
@@ -118,8 +140,9 @@ class ConvertBooking
             // Trusted relationship/source assignment, never browser mass assignment.
             $order->booking_id = $current->id;
             $order->source = ServiceSource::Booking;
-            $order->save();
-            $current->update(['status' => BookingStatus::ConvertedToService]);
+            if (! $order->save() || ! $current->update(['status' => BookingStatus::ConvertedToService])) {
+                throw new \RuntimeException('Konversi booking gagal disimpan.');
+            }
             $audit = AuditLog::create([
                 'actor_id' => $actor->id, 'action' => 'booking.converted',
                 'entity_type' => Booking::class, 'entity_id' => $current->id,
