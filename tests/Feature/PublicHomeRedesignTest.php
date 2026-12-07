@@ -14,6 +14,14 @@ it('renders a scoped dark homepage with local workshop photos and simple service
         ->assertDontSee('gsap')->assertDontSee('lenis');
 });
 
+it('places the visit and booking guidance before the workshop gallery', function () {
+    $document = new DOMDocument;
+    @$document->loadHTML($this->get(route('home'))->assertOk()->getContent());
+    $xpath = new DOMXPath($document);
+
+    expect($xpath->query('//section[@id="cara-booking"][following-sibling::section[@id="bengkel"]]//a[@href="'.route('booking.guest').'"]'))->toHaveCount(1);
+});
+
 it('explains booking and staff reception in an accessible homepage FAQ', function () {
     $this->get(route('home'))->assertOk()
         ->assertSee('Yang sering ditanyakan')

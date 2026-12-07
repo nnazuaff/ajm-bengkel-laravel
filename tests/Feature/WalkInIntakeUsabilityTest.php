@@ -25,6 +25,21 @@ it('offers registration only after an actual empty search', function () {
         ->set('intakeSearch', 'D7123')->assertSee($vehicle->license_plate)->assertDontSee('Daftarkan D7123');
 });
 
+it('associates a missing vehicle error with the vehicle search field', function () {
+    $page = Livewire::actingAs(User::factory()->create(['role' => 'owner']))->test(WalkInIntake::class)
+        ->call('openIntake')->call('receiveWalkIn')->assertHasErrors(['intake.vehicle_id']);
+    $document = new DOMDocument;
+    @$document->loadHTML($page->html());
+    $xpath = new DOMXPath($document);
+    $search = $xpath->query('//input[@type="search" and @aria-invalid="true"]')->item(0);
+
+    expect($search)->toBeInstanceOf(DOMElement::class);
+    $descriptions = collect(explode(' ', $search->getAttribute('aria-describedby')))
+        ->map(fn (string $id) => $document->getElementById($id)?->textContent)->implode(' ');
+
+    expect($descriptions)->toContain('Pilih motor terdaftar atau gunakan motor baru.');
+});
+
 it('shows one actionable Indonesian error per invalid intake field without erasing the draft or writing records', function () {
     $page = Livewire::actingAs(User::factory()->create(['role' => 'owner']))->test(WalkInIntake::class)
         ->call('openIntake')->call('useNewVehicle')

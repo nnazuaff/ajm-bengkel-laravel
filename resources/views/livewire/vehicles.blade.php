@@ -1,8 +1,8 @@
 <section x-data="{ modalTrigger: null }" x-on:vehicle-editor-closed.window="$nextTick(() => (document.getElementById(modalTrigger) ?? document.getElementById('create-vehicle')).focus())" class="mx-auto w-full max-w-7xl space-y-6">
-    <header class="flex flex-wrap items-start justify-between gap-4">
+    <header class="workshop-page-heading">
         <div>
             <flux:heading size="xl" level="1">Kendaraan</flux:heading>
-            <flux:text class="mt-1">Identitas motor, pemilik, dan odometer terakhir.</flux:text>
+            <flux:text class="mt-1">Data motor, pemilik, dan kilometer terakhir yang tercatat.</flux:text>
         </div>
         <flux:button variant="primary" icon="plus" id="create-vehicle" x-on:click="modalTrigger = $el.id" wire:click="create" wire:loading.attr="disabled">Tambah kendaraan</flux:button>
     </header>
@@ -17,22 +17,22 @@
 
 
 
-    <div class="flex flex-wrap items-end justify-between gap-4">
+    <search class="workshop-filters" aria-label="Cari kendaraan bengkel">
         <div class="w-full sm:max-w-md"><flux:input data-workshop-search wire:model.live.debounce.300ms="search" label="Cari kendaraan" placeholder="Pelat, motor, nama, atau telepon pemilik" icon="magnifying-glass" type="search" maxlength="120" /></div>
-        <p class="text-sm text-zinc-500" role="status">{{ $vehicles->total() }} kendaraan <span wire:loading wire:target="search" class="ml-2">· Mencari…</span></p>
-    </div>
+    </search>
+    <p class="text-sm text-zinc-600 dark:text-zinc-400" role="status">{{ $vehicles->total() }} kendaraan <span wire:loading wire:target="search" class="ml-2">· Mencari…</span></p>
 
-    <div class="overflow-x-auto rounded-xl border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-900">
+    <div role="region" aria-labelledby="vehicles-table-caption" tabindex="0" class="workshop-table-scroll">
         <table class="workshop-responsive-table w-full text-left text-sm" role="table">
-            <caption class="sr-only">Daftar kendaraan bengkel</caption>
+            <caption id="vehicles-table-caption" class="sr-only">Daftar kendaraan bengkel</caption>
             <thead role="rowgroup" class="border-b border-zinc-200 bg-zinc-50 text-zinc-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
                 <tr role="row"><th role="columnheader" scope="col" class="px-5 py-3 font-medium">Kendaraan</th><th role="columnheader" scope="col" class="px-5 py-3 font-medium">Pelanggan</th><th role="columnheader" scope="col" class="px-5 py-3 text-right font-medium">Odometer</th><th role="columnheader" scope="col" class="px-5 py-3 text-right font-medium">Tindakan</th></tr>
             </thead>
             <tbody role="rowgroup" class="divide-y divide-zinc-100 dark:divide-zinc-800">
                 @forelse ($vehicles as $vehicle)
                     <tr role="row" wire:key="vehicle-{{ $vehicle->id }}">
-                        <td role="cell" data-label="Kendaraan" class="px-5 py-4"><p class="font-semibold text-zinc-900 dark:text-white">{{ $vehicle->license_plate }}</p><p class="mt-1 text-zinc-500">{{ $vehicle->brand }} {{ $vehicle->model }}{{ $vehicle->year ? ' · '.$vehicle->year : '' }}</p></td>
-                        <td role="cell" data-label="Pelanggan" class="px-5 py-4"><p>{{ $vehicle->customer->name }}</p><p class="mt-1 text-zinc-500">{{ $vehicle->customer->phone }}</p></td>
+                        <td role="cell" data-label="Kendaraan" class="wrap-anywhere px-5 py-4"><p class="font-semibold">{{ $vehicle->license_plate }}</p><p class="mt-1 text-zinc-600 dark:text-zinc-400">{{ $vehicle->brand }} {{ $vehicle->model }}{{ $vehicle->year ? ' · '.$vehicle->year : '' }}</p></td>
+                        <td role="cell" data-label="Pelanggan" class="wrap-anywhere px-5 py-4"><p>{{ $vehicle->customer->name }}</p><p class="mt-1 text-zinc-600 dark:text-zinc-400">{{ $vehicle->customer->phone }}</p></td>
                         <td role="cell" data-label="Odometer" class="px-5 py-4 text-right tabular-nums">{{ number_format($vehicle->latest_mileage, 0, ',', '.') }} km</td>
                         <td role="cell" data-label="Tindakan" class="px-5 py-4 text-right">
                             <div class="flex flex-wrap justify-end gap-1">

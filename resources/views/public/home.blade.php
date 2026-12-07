@@ -22,11 +22,12 @@
             <div class="ajm-hero-copy">
                 <p class="ajm-intro">{{ $workshop->name }}</p>
                 <h1 id="home-heading">Motor mulai nggak enak dipakai?</h1>
-                <p class="ajm-hero-description">Bawa ke AJM. Kami cek dulu, lalu bahas bagian yang perlu dikerjakan.</p>
+                <p class="ajm-hero-description">Bawa motormu ke AJM. Kami cek dulu, lalu bahas pekerjaan dan biayanya sebelum mulai.</p>
                 <div class="ajm-actions">
                     <a href="{{ $bookingUrl }}" class="ajm-button ajm-button-primary" data-home-booking>Booking servis</a>
                     @if ($whatsappUrl)<a href="{{ $whatsappUrl }}" class="ajm-button" target="_blank" rel="noopener noreferrer">Chat AJM</a>@endif
                 </div>
+                <p class="ajm-hero-note">{{ $customerAccount ? 'Pilih motor yang sudah terhubung saat booking.' : 'Tanpa akun, kamu tetap bisa booking atau langsung datang.' }}</p>
             </div>
             <figure class="ajm-hero-photo">
                 <img src="{{ asset('images/workshop/ajm-front-960.webp') }}"
@@ -34,6 +35,32 @@
                     sizes="(max-width: 899px) calc(100vw - 40px), 650px" width="1280" height="720"
                     alt="Bagian depan bengkel Ahad Jaya Motor" fetchpriority="high" decoding="async">
             </figure>
+        </section>
+
+        <section id="cara-booking" class="ajm-container ajm-section ajm-visit" aria-labelledby="visit-heading">
+            <div class="ajm-section-heading">
+                <h2 id="visit-heading">Sebelum dan sesudah servis</h2>
+                <p>Pilih jadwal atau langsung mampir. Catatan pekerjaan bisa kamu buka setelah servis dicatat.</p>
+            </div>
+            <div class="ajm-visit-options">
+                <article>
+                    <h3>Booking dulu</h3>
+                    <p>Isi data motor, keluhan, dan jadwal yang kamu inginkan. Tunggu konfirmasi dari petugas sebelum datang.</p>
+                    <a href="{{ $bookingUrl }}" class="ajm-text-link">Ajukan booking</a>
+                </article>
+                <article>
+                    <h3>Langsung datang</h3>
+                    <p>Temui petugas saat tiba dan ceritakan keluhan motor. Kalau sudah booking, sebutkan nama atau kontak kamu.</p>
+                    <a href="#lokasi" class="ajm-text-link">Cek lokasi bengkel</a>
+                </article>
+                <article>
+                    <h3>Cek hasil servis</h3>
+                    <p>Setelah data motor terhubung ke akun kamu, lihat progres, foto pekerjaan, dan bon yang sudah tersedia.</p>
+                    @if ($customerAccount || auth()->guest())
+                        <a href="{{ route($customerAccount ? 'portal' : 'login') }}" class="ajm-text-link">{{ $customerAccount ? 'Buka portal pelanggan' : 'Masuk ke portal pelanggan' }}</a>
+                    @endif
+                </article>
+            </div>
         </section>
 
         <section id="layanan" class="ajm-container ajm-section ajm-services" aria-labelledby="services-heading">
@@ -68,10 +95,6 @@
                         sizes="(max-width: 767px) calc(100vw - 40px), 480px" width="640" height="360" loading="lazy" decoding="async" alt="Motor dan perlengkapan di dalam bengkel AJM">
                     <figcaption>Motor dan perlengkapan servis di AJM.</figcaption>
                 </figure>
-            </div>
-            <div id="cara-booking" class="ajm-visit">
-                <div><h3>Mau datang di waktu tertentu?</h3><p>Booking dulu, isi data motor dan keluhannya. Petugas akan mengonfirmasi jadwal lewat kontak yang kamu berikan. Tanpa akun juga bisa.</p></div>
-                <div><h3>Sudah sampai di bengkel?</h3><p>Langsung temui petugas dan ceritakan keluhan motormu. Kalau sudah booking, sebutkan nama atau kontak yang dipakai. Progres servis, foto pekerjaan, dan bon tersedia di akun pelanggan yang sudah terhubung.</p></div>
             </div>
         </section>
 
@@ -124,7 +147,7 @@
             </div>
         </section>
 
-        <section id="lokasi" class="ajm-container ajm-section ajm-contact" aria-labelledby="contact-heading">
+        <section id="lokasi" tabindex="-1" class="ajm-container ajm-section ajm-contact" aria-labelledby="contact-heading">
             <div>
                 <h2 id="contact-heading">Mau mampir ke AJM?</h2>
                 @if (filled($workshop->address))<p class="ajm-address">{{ $workshop->address }}</p>

@@ -1,11 +1,16 @@
 <section class="mx-auto w-full max-w-3xl space-y-6">
     <header><flux:heading size="xl" level="1">Identitas bengkel</flux:heading><flux:text class="mt-1">Identitas untuk bon baru. Bon final mempertahankan salinan identitas saat transaksi.</flux:text></header>
     @if (session('status'))<p role="status" class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">{{ session('status') }}</p>@endif
-    <form wire:submit="save" class="space-y-5 rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-700 dark:bg-zinc-900">
-        <flux:input wire:model="name" label="Nama bengkel" required maxlength="120" />
-        <flux:input wire:model="phone" label="Telepon / WhatsApp (opsional)" type="tel" maxlength="30" />
-        <flux:textarea wire:model="address" label="Alamat (opsional)" rows="3" maxlength="2000" />
-        <flux:textarea wire:model="receipt_footer" label="Pesan penutup bon (opsional)" rows="2" maxlength="1000" />
+    <form wire:submit="save" class="workshop-panel space-y-6">
+        <fieldset class="grid gap-4 sm:grid-cols-2">
+            <legend class="mb-3 font-semibold">Kontak dan isi bon</legend>
+            <flux:input wire:model="name" label="Nama bengkel" required maxlength="120" />
+            <flux:input wire:model="phone" label="Telepon / WhatsApp (opsional)" type="tel" maxlength="30" />
+            <div class="sm:col-span-2"><flux:textarea wire:model="address" label="Alamat (opsional)" rows="3" maxlength="2000" /></div>
+            <div class="sm:col-span-2"><flux:textarea wire:model="receipt_footer" label="Pesan penutup bon (opsional)" rows="2" maxlength="1000" /></div>
+        </fieldset>
+        <fieldset class="space-y-5 border-t border-zinc-200 pt-3 dark:border-zinc-800">
+        <legend class="pe-3 font-semibold">Logo dan ikon</legend>
         <div class="space-y-3">
             <label for="workshop-logo" class="block text-sm font-medium">Logo bengkel (opsional)</label>
             @if($logoUrl)<img src="{{ $logoUrl }}" alt="Logo bengkel saat ini" class="h-30 w-30 rounded-lg border border-zinc-200 bg-white p-2 object-contain" />@endif
@@ -33,6 +38,7 @@
             @error('favicon')<p role="alert" class="text-sm text-red-600">{{ $message }}</p>@enderror
             <span role="status" wire:loading wire:target="favicon" class="text-sm text-zinc-500">Mengunggah favicon…</span>
         </div>
-        <div class="flex items-center justify-end gap-3"><span role="status" wire:loading wire:target="save" class="text-sm text-zinc-500">Menyimpan…</span><flux:button type="submit" variant="primary" wire:loading.attr="disabled">Simpan identitas</flux:button></div>
+        </fieldset>
+        <div class="flex flex-wrap items-center justify-end gap-3 border-t border-zinc-200 pt-4 dark:border-zinc-800"><span role="status" wire:loading wire:target="save" class="text-sm text-zinc-600 dark:text-zinc-400">Menyimpan…</span><flux:button type="submit" variant="primary" wire:loading.attr="disabled">Simpan identitas</flux:button></div>
     </form>
 </section>

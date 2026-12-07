@@ -12,6 +12,14 @@ it('uses a short workshop message instead of photography or account instructions
 
 use App\Models\User;
 
+it('identifies the current guest page in both desktop and mobile navigation', function (string $name) {
+    $document = new DOMDocument;
+    @$document->loadHTML($this->get(route($name))->assertOk()->getContent());
+    $xpath = new DOMXPath($document);
+
+    expect($xpath->query('//nav//a[@aria-current="page" and @href="'.route($name).'"]'))->toHaveCount(2);
+})->with(['home', 'booking.guest', 'login']);
+
 it('provides one-click theme controls on public and authentication navigation', function (string $path) {
     $this->get($path)->assertOk()
         ->assertSee('data-theme-toggle', false)

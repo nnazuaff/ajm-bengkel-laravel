@@ -50,7 +50,7 @@
 .ajm-customer-nav { width: min(1232px, calc(100% - 64px)); margin: auto; min-height: 76px; padding-block: 12px; display: flex; align-items: center; gap: 24px; position: relative; }
 .ajm-customer-links { display: flex; gap: 24px; margin-left: auto; font-size: .875rem; align-items: center; }
 .ajm-customer-links a { padding-block: 10px; }
-.ajm-customer-links a[aria-current] { color: var(--color-accent-content); }
+.ajm-customer-nav a[aria-current="page"] { color: var(--color-accent-content); text-decoration: underline; text-underline-offset: .35em; }
 .ajm-customer-tools { display: flex; align-items: center; gap: 10px; margin-left: auto; }
 .ajm-customer-links + .ajm-customer-tools { margin-left: 0; }
 .ajm-customer-menu { display: none; }
@@ -60,10 +60,14 @@
 .ajm-customer-menu[open] summary span, .ajm-customer-account[open] summary span { transform: rotate(45deg); }
 .ajm-customer-menu-content { position: absolute; right: 0; top: 100%; width: min(280px, calc(100vw - 40px)); border: 1px solid var(--customer-line); background: var(--customer-surface); border-radius: 0 0 8px 8px; padding: 12px 20px; }
 .ajm-customer-menu-content a, .ajm-customer-menu-content button { display: block; width: 100%; text-align: left; padding-block: 12px; font-size: .875rem; }
+.ajm-customer [tabindex="-1"] { scroll-margin-block-start: 6rem; }
 .ajm-customer-menu-content button { cursor: pointer; }
 .ajm-customer-main { padding: 36px 24px 60px; }
 .ajm-customer .workshop-panel { background: var(--customer-surface); border-color: var(--customer-line); border-radius: 8px; }
 .ajm-customer .workshop-empty-state { border-color: var(--customer-line); color: var(--customer-muted); border-radius: 8px; }
+.ajm-booking-group { min-inline-size: 0; border-block-start: 1px solid var(--customer-line); padding-block-start: .75rem; }
+.ajm-booking-group legend { padding-inline-end: .625rem; font-weight: 600; }
+.ajm-booking-group > div + div { margin-block-start: .75rem; }
 .ajm-customer [data-flux-heading] { letter-spacing: -.02em; }
 .ajm-customer [data-flux-button] { border-radius: 6px; }
 .ajm-customer [data-flux-button][data-flux-button-variant="primary"] { color: #fff; }

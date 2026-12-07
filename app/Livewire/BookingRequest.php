@@ -78,7 +78,7 @@ class BookingRequest extends Component
 
             return null;
         }
-        $this->closeForm();
+        $this->reset('form', 'showForm');
         $this->dispatch('booking-created');
 
         return ['url' => BookingWhatsapp::url($booking), 'number' => $booking->booking_number];

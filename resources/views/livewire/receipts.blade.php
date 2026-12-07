@@ -1,12 +1,80 @@
-<section class="mx-auto w-full max-w-7xl space-y-6">
-    <header class="flex flex-wrap items-start justify-between gap-4">
-        <div><flux:heading size="xl" level="1">Bon & penjualan</flux:heading><flux:text class="mt-1">Draf, transaksi terkunci, pembayaran, dan koreksi pembukuan.</flux:text></div>
+<section class="mx-auto w-full max-w-7xl space-y-5">
+    <header class="workshop-page-heading">
+        <div>
+            <flux:heading size="xl" level="1">Bon & penjualan</flux:heading>
+            <flux:text class="mt-1">Cari bon servis atau penjualan, cek status bayar, dan buka detail untuk mencatat pembayaran.</flux:text>
+        </div>
         <flux:button variant="primary" icon="plus" href="{{ route('receipts.create') }}" wire:navigate>Penjualan baru</flux:button>
     </header>
-    @if(session('status'))<p role="status" class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">{{ session('status') }}</p>@endif
-    @if($errors->any())<div role="alert" class="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800 dark:bg-red-950 dark:text-red-200"><ul class="list-inside list-disc">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
-    <div class="grid items-end gap-4 md:grid-cols-4"><flux:input wire:model.live.debounce.300ms="search" label="Cari bon / pelanggan" type="search" maxlength="120"/><flux:select wire:model.live="status" label="Status bon"><option value="">Semua</option>@foreach(\App\Enums\ReceiptStatus::cases() as $option)<option value="{{ $option->value }}">{{ $option->label() }}</option>@endforeach</flux:select><flux:select wire:model.live="paymentStatus" label="Status bayar"><option value="">Semua</option>@foreach(\App\Enums\PaymentStatus::cases() as $option)<option value="{{ $option->value }}">{{ $option->label() }}</option>@endforeach</flux:select><flux:input wire:model.live="date" label="Tanggal transaksi" type="date"/></div>
-    <p role="status" class="text-sm text-zinc-500">{{ $receipts->total() }} bon <span wire:loading>· Memuat…</span></p>
-    <div class="overflow-x-auto rounded-xl border border-zinc-200 dark:border-zinc-700"><table class="workshop-responsive-table w-full text-left text-sm" role="table"><caption class="sr-only">Daftar bon</caption><thead role="rowgroup" class="bg-zinc-50 dark:bg-zinc-800"><tr role="row"><th role="columnheader" class="p-4">Bon / tanggal</th><th role="columnheader" class="p-4">Pelanggan / motor</th><th role="columnheader" class="p-4">Status</th><th role="columnheader" class="p-4 text-right">Total (Rp)</th><th role="columnheader" class="p-4 text-right">Tindakan</th></tr></thead><tbody role="rowgroup" class="divide-y divide-zinc-100 dark:divide-zinc-800">@forelse($receipts as $receipt)<tr role="row" wire:key="receipt-{{ $receipt->id }}"><td role="cell" data-label="Bon / tanggal" class="p-4 font-medium">{{ $receipt->receipt_number }}<p class="text-xs text-zinc-500">{{ $receipt->transaction_date->format('d/m/Y H:i') }}</p></td><td role="cell" data-label="Pelanggan / motor" class="p-4">{{ $receipt->customer_snapshot['name'] ?? $receipt->customer?->name ?? 'Umum' }}<p class="text-xs text-zinc-500">{{ $receipt->vehicle_snapshot['license_plate'] ?? $receipt->vehicle?->license_plate }}</p></td><td role="cell" data-label="Status" class="p-4">{{ $receipt->status->label() }} · {{ $receipt->payment_status->label() }}</td><td role="cell" data-label="Total (Rp)" class="p-4 text-right tabular-nums">{{ \App\Support\Rupiah::format($receipt->grand_total) }}</td><td role="cell" data-label="Tindakan" class="p-4 text-right"><flux:button size="sm" href="{{ route('receipts.edit', $receipt) }}" wire:navigate>Detail</flux:button></td></tr>@empty<tr role="row"><td role="cell" colspan="5" class="p-10 text-center text-zinc-500">Tidak ada bon yang cocok. Buat penjualan baru atau bon dari servis selesai.</td></tr>@endforelse</tbody></table></div>
+
+    @if (session('status'))
+        <p role="status" class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">{{ session('status') }}</p>
+    @endif
+    <x-validation-summary />
+
+    <search class="workshop-filters" aria-label="Filter bon">
+        <flux:input wire:model.live.debounce.300ms="search" label="Cari bon / pelanggan" type="search" maxlength="120" icon="magnifying-glass" />
+        <flux:select wire:model.live="status" label="Status bon">
+            <option value="">Semua status bon</option>
+            @foreach (\App\Enums\ReceiptStatus::cases() as $option)
+                <option value="{{ $option->value }}">{{ $option->label() }}</option>
+            @endforeach
+        </flux:select>
+        <flux:select wire:model.live="paymentStatus" label="Status bayar">
+            <option value="">Semua status bayar</option>
+            @foreach (\App\Enums\PaymentStatus::cases() as $option)
+                <option value="{{ $option->value }}">{{ $option->label() }}</option>
+            @endforeach
+        </flux:select>
+        <flux:input wire:model.live="date" label="Tanggal transaksi" type="date" />
+    </search>
+
+    <p role="status" class="text-sm text-zinc-600 dark:text-zinc-400">{{ $receipts->total() }} bon <span wire:loading wire:target="search,status,paymentStatus,date">· Memuat…</span></p>
+    <div role="region" aria-labelledby="receipts-table-caption" tabindex="0" class="workshop-table-scroll">
+        <table class="workshop-responsive-table workshop-table" role="table">
+            <caption id="receipts-table-caption" class="sr-only">Daftar bon</caption>
+            <thead role="rowgroup">
+                <tr role="row">
+                    <th role="columnheader" scope="col">Bon / tanggal</th>
+                    <th role="columnheader" scope="col">Pelanggan / motor</th>
+                    <th role="columnheader" scope="col">Status bon</th>
+                    <th role="columnheader" scope="col">Status bayar</th>
+                    <th role="columnheader" scope="col" class="text-end">Total (Rp)</th>
+                </tr>
+            </thead>
+            <tbody role="rowgroup">
+                @forelse ($receipts as $receipt)
+                    <tr role="row" wire:key="receipt-{{ $receipt->id }}">
+                        <td role="cell" data-label="Bon / tanggal">
+                            <a href="{{ route('receipts.edit', $receipt) }}" wire:navigate class="wrap-anywhere font-semibold underline underline-offset-4">{{ $receipt->receipt_number }}</a>
+                            <p class="mt-1 text-xs text-zinc-600 tabular-nums dark:text-zinc-400">{{ $receipt->transaction_date->format('d/m/Y H:i') }}</p>
+                        </td>
+                        <td role="cell" data-label="Pelanggan / motor" class="wrap-anywhere">
+                            {{ $receipt->customer_snapshot['name'] ?? $receipt->customer?->name ?? 'Umum' }}
+                            <p class="mt-1 text-xs text-zinc-600 dark:text-zinc-400">{{ $receipt->vehicle_snapshot['license_plate'] ?? $receipt->vehicle?->license_plate }}</p>
+                        </td>
+                        <td role="cell" data-label="Status bon">
+                            <flux:badge size="sm" :color="$receipt->status === \App\Enums\ReceiptStatus::Voided ? 'red' : 'zinc'">{{ $receipt->status->label() }}</flux:badge>
+                        </td>
+                        <td role="cell" data-label="Status bayar">
+                            <flux:badge size="sm" :color="$receipt->status === \App\Enums\ReceiptStatus::Voided ? 'zinc' : match ($receipt->payment_status) {
+                                \App\Enums\PaymentStatus::Paid => 'green',
+                                \App\Enums\PaymentStatus::Partial => 'amber',
+                                \App\Enums\PaymentStatus::Unpaid => $receipt->status === \App\Enums\ReceiptStatus::Draft ? 'zinc' : 'amber',
+                            }">{{ $receipt->payment_status->label() }}</flux:badge>
+                        </td>
+                        <td role="cell" data-label="Total (Rp)" class="text-end font-semibold whitespace-nowrap tabular-nums">{{ \App\Support\Rupiah::format($receipt->grand_total) }}</td>
+                    </tr>
+                @empty
+                    <tr role="row">
+                        <td role="cell" colspan="5" class="!py-10 text-center">
+                            <p class="font-medium">{{ $search !== '' || $status !== '' || $paymentStatus !== '' || $date !== '' ? 'Tidak ada bon yang cocok.' : 'Belum ada bon.' }}</p>
+                            <p class="mt-1 text-zinc-600 dark:text-zinc-400">{{ $search !== '' || $status !== '' || $paymentStatus !== '' || $date !== '' ? 'Ubah pencarian atau filter.' : 'Buat bon dari servis selesai atau mulai penjualan baru.' }}</p>
+                        </td>
+                    </tr>
+                @endforelse
+            </tbody>
+        </table>
+    </div>
     {{ $receipts->links() }}
 </section>

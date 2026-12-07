@@ -1,6 +1,6 @@
 <x-layouts::auth :title="__('Masuk')">
     <div class="flex flex-col gap-5">
-        <x-auth-header :title="__('Masuk ke akun')" :description="__('Masukkan email dan kata sandi akun kamu. Kalau lupa kata sandi, pilih Lupa kata sandi? di bawah.')" />
+        <x-auth-header :title="__('Masuk ke akun')" :description="__('Gunakan email dan kata sandi akun AJM kamu.')" />
 
         <x-auth-session-status class="text-center" :status="session('status')" />
 
@@ -48,5 +48,8 @@
                 <flux:link :href="route('register')" wire:navigate>{{ __('Daftar') }}</flux:link>
             </div>
         @endif
+        <div class="border-t border-zinc-200 pt-4 text-center text-sm text-zinc-600 dark:border-zinc-800 dark:text-zinc-400">
+            <flux:link :href="route('booking.guest')" wire:navigate>Booking servis tanpa akun</flux:link>
+        </div>
     </div>
 </x-layouts::auth>

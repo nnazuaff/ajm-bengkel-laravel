@@ -48,6 +48,13 @@ it('shows stock risk unpaid bon and actual payment revenue to managers', functio
         ->assertViewHas('metrics', fn (array $metrics) => $metrics['low_stock'] === 1 && $metrics['out_of_stock'] === 1 && $metrics['unpaid_receipts'] === 1 && $metrics['revenue_today'] === '12500.25');
 });
 
+it('places the active service queue before the financial and stock summary in reading order', function () {
+    $order = ServiceOrder::factory()->create(['status' => 'waiting']);
+
+    $this->actingAs(User::factory()->create(['role' => 'owner']))->get('/dashboard')->assertOk()
+        ->assertSeeInOrder(['Terima motor', 'Motor di bengkel', $order->service_number, 'Stok menipis', 'Bon belum lunas']);
+});
+
 it('keeps all active vehicles visible across dates instead of the latest six orders', function () {
     $active = ServiceOrder::factory()->create(['status' => 'completed', 'received_at' => now()->subMonth(), 'completed_at' => now()->subWeeks(2)]);
     ServiceOrder::factory()->count(8)->create(['status' => 'delivered', 'received_at' => now()]);

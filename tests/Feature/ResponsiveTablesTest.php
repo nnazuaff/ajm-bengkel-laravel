@@ -12,6 +12,15 @@ it('provides a named keyboard focus target for scrolling operational tables', fu
 })->with([
     ['services.index', 'Daftar servis bengkel'],
     ['inventory.index', 'Daftar inventori'],
+    ['receipts.index', 'Daftar bon'],
+    ['payments.index', 'Daftar pembayaran'],
+    ['bookings.index', 'Antrean booking bengkel'],
+    ['customers.index', 'Daftar pelanggan bengkel'],
+    ['vehicles.index', 'Daftar kendaraan bengkel'],
+    ['history.index', 'Kendaraan dan pemilik'],
+    ['mechanics.index', 'Daftar staf aktif'],
+    ['reports.index', 'Rekap harian penerimaan bengkel'],
+    ['audit.index', 'Riwayat audit bengkel'],
 ]);
 
 it('provides mobile labels for every table cell without removing desktop headers', function () {

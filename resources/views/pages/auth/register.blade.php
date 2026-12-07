@@ -1,6 +1,6 @@
 <x-layouts::auth :title="__('Daftar pelanggan')">
     <div class="flex flex-col gap-5">
-        <x-auth-header :title="__('Daftar akun pelanggan')" :description="__('Isi data kamu untuk membuat akun pelanggan. Akun staf tetap dikelola oleh bengkel.')" />
+        <x-auth-header :title="__('Daftar akun pelanggan')" :description="__('Buat akun untuk cek booking dan catatan servis motor yang sudah terhubung.')" />
 
         <x-auth-session-status class="text-center" :status="session('status')" />
 
@@ -57,7 +57,7 @@
             </flux:button>
         </form>
 
-        <div class="text-center text-sm text-zinc-600 dark:text-zinc-400">
+        <div class="border-t border-zinc-200 pt-4 text-center text-sm text-zinc-600 dark:border-zinc-800 dark:text-zinc-400">
             <span>{{ __('Sudah punya akun?') }}</span>
             <flux:link :href="route('login')" wire:navigate>{{ __('Masuk') }}</flux:link>
         </div>
